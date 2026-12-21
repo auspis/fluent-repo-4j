@@ -17,7 +17,7 @@
 A lightweight Spring Boot library for the **Repository Pattern** with pure JDBC and the [fluent-sql-4j](https://github.com/auspis/fluent-sql-4j) DSL.
 Write type-safe, declarative database queries without ORM overhead.
 
-> ✨ **New from version 1.4.0 (BREAKING):** Functional repositories are split into read and write contracts. Read operations return `ReadResult<T>` (`Found`, `NotFound`, `Error`) and write operations return `WriteResult<T>` (`Success`, `Error`). For Spring-style convenience, use `FunctionalCrudRepository` and compose with `FunctionalPagingAndSortingRepository` when paging is needed. See [FUNCTIONAL_REPOSITORY documentation](data/wiki/FUNCTIONAL_REPOSITORY.md).
+> ✨ **New from version 1.4.0:** Functional repositories are split into read and write contracts. Read operations return `ReadResult<T>` (`Found`, `NotFound`, `Error`) and write operations return `WriteResult<T>` (`Success`, `Error`). For Spring-style convenience, use `FunctionalCrudRepository` and compose with `FunctionalPagingAndSortingRepository` when paging is needed. See [FUNCTIONAL_REPOSITORY documentation](data/wiki/FUNCTIONAL_REPOSITORY.md).
 
 ## Features
 
@@ -41,10 +41,10 @@ Write type-safe, declarative database queries without ORM overhead.
 
 ### CI-Validated Versions
 
-|  Spring Boot  | Spring Data | Java |     Status     |
-|---------------|-------------|------|----------------|
-| 3.5.x         | 3.5.x       | 21+  | ✅ CI-validated |
-| 4.x (≥ 4.0.5) | 4.x         | 21+  | ✅ CI-validated |
+| Spring Boot | Java |     Status     | Spring Boot CI |
+|-------------|------|----------------|----------------|
+| 3.5.x       | 21+  | ✅ CI-validated | 3.5.15         |
+| 4.x         | 21+  | ✅ CI-validated | 4.2.1          |
 
 Other patch and minor releases within the same major lines are expected to be compatible.
 
