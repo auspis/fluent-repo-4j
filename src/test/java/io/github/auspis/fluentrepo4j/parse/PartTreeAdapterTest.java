@@ -109,6 +109,18 @@ class PartTreeAdapterTest {
     }
 
     @Nested
+    class NestedProperty {
+
+        @Test
+        void resolvesFirstSegment() throws Exception {
+            Method method = NestedUserQueryMethods.class.getMethod("findByAddressCity", String.class);
+            QueryDescriptor descriptor = PartTreeAdapter.adapt(method, UserWithAddress.class);
+
+            assertThat(rootProperty(descriptor).name()).isEqualTo("address");
+        }
+    }
+
+    @Nested
     class LogicalCombinators {
 
         @Test
@@ -500,6 +512,14 @@ class PartTreeAdapterTest {
 
         Page<User> findByActive(Boolean active, Pageable pageable);
     }
+
+    interface NestedUserQueryMethods {
+        List<UserWithAddress> findByAddressCity(String city);
+    }
+
+    record UserWithAddress(Address address) {}
+
+    record Address(String city) {}
 
     private static QueryDescriptor adapt(String methodName, Class<?>... paramTypes) throws Exception {
         Method m = UserQueryMethods.class.getMethod(methodName, paramTypes);
