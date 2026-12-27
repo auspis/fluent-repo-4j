@@ -11,6 +11,7 @@ import io.github.auspis.fluentrepo4j.query.predicatedescriptor.PredicateDescript
 import io.github.auspis.fluentrepo4j.query.predicatedescriptor.PredicateDescriptorOperator;
 import io.github.auspis.fluentsql4j.ast.dql.clause.Sorting;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
@@ -112,7 +113,7 @@ public final class PartTreeAdapter {
                 int paramCount = part.getNumberOfArguments();
 
                 andParts.add(new PropertyPredicateDescriptor(
-                        part.getProperty().getSegment(),
+                        propertySegment(part),
                         mapOperator(part.getType()),
                         isIgnoreCase(part),
                         nextParamIndex,
@@ -171,6 +172,19 @@ public final class PartTreeAdapter {
                 throw new UnsupportedOperationException(
                         "Operator " + type + " is not supported by fluent-repo-4j dynamic queries.");
         };
+    }
+
+    private static String propertySegment(Part part) {
+        try {
+            Method getProperty = Part.class.getMethod("getProperty");
+            Object propertyPath = getProperty.invoke(part);
+            Method getSegment = getProperty.getReturnType().getMethod("getSegment");
+            return (String) getSegment.invoke(propertyPath);
+        } catch (NoSuchMethodException | IllegalAccessException e) {
+            throw new IllegalStateException("Could not access Spring Data property path", e);
+        } catch (InvocationTargetException e) {
+            throw new IllegalStateException("Could not read Spring Data property segment", e.getCause());
+        }
     }
 
     private static boolean isIgnoreCase(Part part) {
