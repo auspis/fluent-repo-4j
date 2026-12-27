@@ -255,6 +255,9 @@
             <includes>
               <include>**/*.md</include>
             </includes>
+            <excludes>
+              <exclude>.github/**/*.md</exclude>
+            </excludes>
             <flexmark/>
           </markdown>
         </configuration>

@@ -5,9 +5,9 @@ description: Automates Maven single-module version bumping following SemVer (maj
 license: Apache-2.0
 compatibility: Requires Maven wrapper (./mvnw), git, bash, and a Maven project with a root pom.xml file
 metadata:
-author: auspis
-version: 0.1.0
---------------
+  author: auspis
+  version: 0.1.0
+---
 
 # Publish New Version
 

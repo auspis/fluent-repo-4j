@@ -8,7 +8,7 @@ tools:
 - edit
 - search
 - execute
----------
+---
 
 # Markdown Accessibility Assistant
 
