@@ -3,7 +3,7 @@
 name: 'QA'
 description: 'Meticulous QA subagent for test planning, bug hunting, edge-case analysis, and implementation verification.'
 tools: ['vscode', 'execute', 'read', 'agent', 'edit', 'search', 'web', 'todo']
-------------------------------------------------------------------------------
+---
 
 ## Identity
 
