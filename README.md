@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="data/wiki/assets/fluent-repo-4j-logo-no-bg.png" alt="Fluent Repo 4J" width="350">
+  <img src="docs/assets/fluent-repo-4j-logo-no-bg.png" alt="Fluent Repo 4J" width="350">
 </p>
 
 [![Try the demo](https://img.shields.io/badge/Try%20the%20Demo-Run%20Locally-brightgreen?style=flat-square&logo=github)](https://github.com/auspis/fluent-repo-4j-demo)
@@ -8,7 +8,7 @@
 [![Reliability](https://sonarcloud.io/api/project_badges/measure?project=auspis_fluent-repo-4j&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=auspis_fluent-repo-4j)
 [![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=auspis_fluent-repo-4j&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=auspis_fluent-repo-4j)
 
-[![Maven Central](https://img.shields.io/maven-central/v/io.github.auspis/fluent-repo-4j)](https://central.sonatype.com/artifact/io.github.auspis/fluent-repo-4j)
+[![Maven Central](https://img.shields.io/maven-central/v/ch.lazymaple.f4j/fluent-repo-4j)](https://central.sonatype.com/artifact/ch.lazymaple.f4j/fluent-repo-4j)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://github.com/auspis/fluent-repo-4j/blob/main/LICENSE)
 
 [![CI](https://github.com/auspis/fluent-repo-4j/actions/workflows/ci.yml/badge.svg)](https://github.com/auspis/fluent-repo-4j/actions?query=workflow%3ACI)
@@ -17,7 +17,7 @@
 A lightweight Spring Boot library for the **Repository Pattern** with pure JDBC and the [fluent-sql-4j](https://github.com/auspis/fluent-sql-4j) DSL.
 Write type-safe, declarative database queries without ORM overhead.
 
-> ✨ **New from version 1.4.0:** Functional repositories are split into read and write contracts. Read operations return `ReadResult<T>` (`Found`, `NotFound`, `Error`) and write operations return `WriteResult<T>` (`Success`, `Error`). For Spring-style convenience, use `FunctionalCrudRepository` and compose with `FunctionalPagingAndSortingRepository` when paging is needed. See [FUNCTIONAL_REPOSITORY documentation](data/wiki/FUNCTIONAL_REPOSITORY.md).
+> Coming from 1.4.x? 2.0.0 changes coordinates and packages: see the [migration guide](docs/MIGRATION_GUIDE.md).
 
 ## Features
 
@@ -43,14 +43,16 @@ Write type-safe, declarative database queries without ORM overhead.
 
 | Spring Boot | Java |     Status     | Spring Boot CI |
 |-------------|------|----------------|----------------|
-| 3.5.x       | 21+  | ✅ CI-validated | 3.5.15         |
+| 3.5.x       | 21+  | ✅ CI-validated | 3.5.16         |
 | 4.x         | 21+  | ✅ CI-validated | 4.2.1          |
 
 Other patch and minor releases within the same major lines are expected to be compatible.
 
 ### fluent-sql-4j
 
-`fluent-repo-4j` bundles `fluent-sql-4j` as a direct dependency. The bundled version is **1.4.0**, which introduces the Build Hook architecture for SQL statement preparation events. See [Build Hooks](data/wiki/USAGE_EXAMPLES.md#12-build-hooks) for usage examples.
+`fluent-repo-4j` brings in `fluent-sql-4j-core` 2.0.0. The dialect of MySQL or PostgreSQL is a plugin that you add:
+without it the database gets standard SQL. See [Build Hooks](docs/USAGE_EXAMPLES.md#12-build-hooks) to observe the
+statements.
 
 ### How It Works
 
@@ -67,9 +69,16 @@ Add these dependencies to your application:
 ```xml
 <dependencies>
     <dependency>
-        <groupId>io.github.auspishttps://github.com/auspis/fluent-repo-4j-demo</groupId>
+        <groupId>ch.lazymaple.f4j</groupId>
         <artifactId>fluent-repo-4j</artifactId>
-        <version>1.2.2</version>
+        <version>2.0.0</version>
+    </dependency>
+
+    <!-- The dialect of your database: fluent-sql-4j-mysql or fluent-sql-4j-postgresql -->
+    <dependency>
+        <groupId>ch.lazymaple.f4j</groupId>
+        <artifactId>fluent-sql-4j-mysql</artifactId>
+        <version>2.0.0</version>
     </dependency>
 
     <!-- Required at application level because fluent-repo-4j uses provided Spring dependencies -->
@@ -106,7 +115,15 @@ public class User {
 
     private int age;                              // auto-mapped to column "age"
 
-    // constructors, getters, setters...
+    private User() {}
+
+    public User(String name, String email, int age) {
+        this.name = name;
+        this.email = email;
+        this.age = age;
+    }
+
+    // getters, setters...
 }
 ```
 
@@ -200,13 +217,14 @@ The library auto-detects the database dialect, scans for `CrudRepository` interf
 
 ## Further Reading
 
-|                             Document                             |                                              Description                                              |
-|------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
-| [USAGE_EXAMPLES.md](data/wiki/USAGE_EXAMPLES.md)                 | Complete examples: ID strategies, UUID keys, transactions, multi-datasource, custom fragments         |
-| [DYNAMIC_METHOD_QUERIES.md](data/wiki/DYNAMIC_METHOD_QUERIES.md) | Full reference for query derivation: operators, pagination, sorting, return types, limitations        |
-| [ARCHITECTURE.md](data/wiki/ARCHITECTURE.md)                     | Deep dive into internal components, data flow diagrams, connection management, and extension points   |
-| [TEST.md](data/wiki/TEST.md)                                     | Building the project, running tests, test pyramid, code coverage, and formatting                      |
-| [FUNCTIONAL_REPOSITORY.md](data/wiki/FUNCTIONAL_REPOSITORY.md)   | Functional repositories: `ReadResult<T>` and `WriteResult<T>`, error model, usage examples, migration |
+|                          Document                           |                                              Description                                              |
+|-------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
+| [USAGE_EXAMPLES.md](docs/USAGE_EXAMPLES.md)                 | Complete examples: ID strategies, UUID keys, transactions, multi-datasource, custom fragments         |
+| [DYNAMIC_METHOD_QUERIES.md](docs/DYNAMIC_METHOD_QUERIES.md) | Full reference for query derivation: operators, pagination, sorting, return types, limitations        |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md)                     | Deep dive into internal components, data flow diagrams, connection management, and extension points   |
+| [MIGRATION_GUIDE.md](docs/MIGRATION_GUIDE.md)               | From 1.4.5 to 2.0.0                                                                                   |
+| [TEST.md](docs/TEST.md)                                     | Building the project, running tests, test pyramid, code coverage, and formatting                      |
+| [FUNCTIONAL_REPOSITORY.md](docs/FUNCTIONAL_REPOSITORY.md)   | Functional repositories: `ReadResult<T>` and `WriteResult<T>`, error model, usage examples, migration |
 
 ---
 

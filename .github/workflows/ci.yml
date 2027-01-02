@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, main-v2 ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, main-v2 ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -44,9 +44,26 @@ jobs:
     - name: Check code formatting and run all tests
       run: ./mvnw spotless:check verify -Dspring-boot.version=${{ matrix.spring-boot-version }}
 
-    # SonarCloud analysis (runs only on baseline version to avoid duplicate scans)
+    # SonarCloud analysis (runs on one version only, to avoid duplicate scans)
     - name: SonarCloud Scan
-      if: matrix.spring-boot-version == '4.1.1'
+      # A pull request from a fork gets no secrets
+      if: >-
+        matrix.spring-boot-version == '4.2.1' &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
       env:
         SONAR_TOKEN: ${{ secrets.SONAR_QUBE }}
       run: ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300
+
+    # Upload Surefire and Failsafe reports for debugging
+    - name: Upload Surefire reports
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: surefire-reports-${{ matrix.spring-boot-version }}
+        path: target/surefire-reports/
+    - name: Upload Failsafe reports
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: failsafe-reports-${{ matrix.spring-boot-version }}
+        path: target/failsafe-reports/

@@ -12,8 +12,14 @@ What is still to do. A point that is done is deleted.
 - Maven relocation: publish a relocation POM `io.github.auspis:fluent-repo-4j`, version 2.0.0, that points to
   `ch.lazymaple.f4j:fluent-repo-4j`. The old namespace belongs to the old Maven Central account: publishing it needs the
   token of that account, which is no longer in the secrets of GitHub.
-- Sorting in derived query methods: reject a `Sort` property that the entity does not have, as `findAll(Sort)` does,
-  instead of using it as a column name.
+- `fluent-sql-4j` 2.0.0: once it is on Maven Central, set `fluent-sql-4j.version` to `2.0.0` (now `1.4.4`, the version
+  of the local install of its `main-v2`) and remove from `AGENTS.md` how to install it. Until then the CI of `main-v2`
+  fails.
+
+## After merging main-v2 into main
+
+- Remove `main-v2` from the triggers of `.github/workflows/ci.yml` and the "Integration branch of 2.0.0" section of
+  `AGENTS.md`, then delete the branch.
 
 ## Future developments
 

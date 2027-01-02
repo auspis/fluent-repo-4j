@@ -1,0 +1,60 @@
+package ch.lazymaple.f4j.repo.testsupport.fragment;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+
+import ch.lazymaple.f4j.repo.fragment.FluentRepositoryContext;
+import ch.lazymaple.f4j.repo.fragment.FluentRepositoryContextAware;
+import ch.lazymaple.f4j.repo.testsupport.domain.User;
+
+/**
+ * Custom fragment implementation for the primary datasource.
+ */
+public class PrimaryCustomQueriesImpl implements PrimaryCustomQueries, FluentRepositoryContextAware<User> {
+
+    private FluentRepositoryContext<User> context;
+
+    @Override
+    public FluentRepositoryContext<User> getFluentRepositoryContext() {
+        return context;
+    }
+
+    @Override
+    public void setFluentRepositoryContext(FluentRepositoryContext<User> context) {
+        this.context = context;
+    }
+
+    @Override
+    public List<User> findUsersByNamePrefix(String prefix) {
+        Connection conn = context.connectionProvider().getConnection();
+        try {
+            PreparedStatement ps = context.dsl()
+                    .selectAll()
+                    .from("users")
+                    .where()
+                    .column("name")
+                    .like(prefix + "%")
+                    .build(conn);
+            try (ps;
+                    ResultSet rs = ps.executeQuery()) {
+                List<User> results = new ArrayList<>();
+                while (rs.next()) {
+                    results.add(context.rowMapper().mapRow(rs, rs.getRow()));
+                }
+                return results;
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to execute findUsersByNamePrefix", e);
+        } finally {
+            context.connectionProvider().releaseConnection(conn);
+        }
+    }
+
+    public FluentRepositoryContext<User> getContext() {
+        return context;
+    }
+}

@@ -7,5 +7,5 @@ spring:
 
 logging:
   level:
-    io.github.auspis.fluentrepo4j: DEBUG
+    ch.lazymaple.f4j.repo: DEBUG
     org.springframework.data: DEBUG

@@ -1,0 +1,67 @@
+import java.sql.*;
+import java.time.*;
+import java.util.*;
+import javax.sql.DataSource;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import jakarta.persistence.*;
+import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.*;
+import org.springframework.core.type.AnnotationMetadata;
+import org.springframework.dao.*;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.domain.*;
+import org.springframework.data.repository.*;
+import org.springframework.jdbc.datasource.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.junit.jupiter.api.*;
+import ch.lazymaple.f4j.repo.*;
+import ch.lazymaple.f4j.repo.boot.*;
+import ch.lazymaple.f4j.repo.connection.*;
+import ch.lazymaple.f4j.repo.fragment.*;
+import ch.lazymaple.f4j.repo.functional.*;
+import ch.lazymaple.f4j.repo.mapping.*;
+import ch.lazymaple.f4j.repo.query.*;
+import ch.lazymaple.f4j.repo.repository.*;
+import ch.lazymaple.f4j.repo.testsupport.domain.*;
+import ch.lazymaple.f4j.sql.ast.expression.*;
+import ch.lazymaple.f4j.sql.dsl.*;
+import ch.lazymaple.f4j.sql.testsupport.TestDatabaseUtil;
+import ch.lazymaple.f4j.sql.testsupport.annotation.*;
+import static org.assertj.core.api.Assertions.assertThat;
+/* imports */
+interface UserRepository extends CrudRepository<User, Long> {
+    List<User> findByNameContainingIgnoreCase(String name);
+}
+interface ProductRepository extends CrudRepository<Product, Integer> {}
+interface CartItemRepository extends CrudRepository<CartItem, Long> {}
+class Order implements FluentPersistable<UUID> {
+    Order(String description) {}
+    void setDescription(String description) {}
+    public UUID getId() { return null; }
+    public boolean isNew() { return true; }
+    public void markPersisted() {}
+}
+interface OrderRepository extends CrudRepository<Order, UUID> {}
+class AuditBuildHook extends ch.lazymaple.f4j.sql.hook.BuildHook {}
+interface FunctionalUsers extends FunctionalCrudRepository<User, Long> {
+    ReadResult<User> findByEmail(String email);
+    ReadResult<List<User>> findByName(String name);
+}
+class Examples {
+    UserRepository userRepository;
+    ProductRepository productRepository;
+    CartItemRepository cartItemRepository;
+    OrderRepository orderRepository;
+    FunctionalUsers functionalUserRepository;
+    Method method;
+    User user;
+    DataSource dataSource;
+    DSL dsl;
+    FluentConnectionProvider connectionProvider;

@@ -2,7 +2,7 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>io.github.auspis</groupId>
+  <groupId>ch.lazymaple.f4j</groupId>
   <artifactId>fluent-repo-4j</artifactId>
   <version>1.4.5</version>
   <packaging>jar</packaging>
@@ -42,24 +42,29 @@
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <maven.compiler.source>21</maven.compiler.source>
-    <maven.compiler.target>21</maven.compiler.target>
-    <maven.surefire.plugin.version>3.6.0</maven.surefire.plugin.version>
-    <maven.failsafe.plugin.version>3.6.0</maven.failsafe.plugin.version>
-    <maven.spotless.plugin.version>3.10.4</maven.spotless.plugin.version>
-    <maven.resource.plugin.version>3.5.0</maven.resource.plugin.version>
-    <maven.exec.plugin.version>3.6.4</maven.exec.plugin.version>
-    <maven.sonar-scanner.plugin.version>5.7.0.6970</maven.sonar-scanner.plugin.version>
+    <java.version>21</java.version>
+    <maven.compiler.plugin.version>3.16.0</maven.compiler.plugin.version>
+    <maven.jar.plugin.version>3.5.1</maven.jar.plugin.version>
+    <maven.dependency.plugin.version>3.11.0</maven.dependency.plugin.version>
+    <maven.enforcer.plugin.version>3.8.0</maven.enforcer.plugin.version>
+    <maven.surefire.plugin.version>3.7.0</maven.surefire.plugin.version>
+    <maven.failsafe.plugin.version>3.7.0</maven.failsafe.plugin.version>
+    <maven.spotless.plugin.version>3.12.0</maven.spotless.plugin.version>
+    <maven.exec.plugin.version>3.8.0</maven.exec.plugin.version>
+    <maven.sonar-scanner.plugin.version>5.9.0.7382</maven.sonar-scanner.plugin.version>
     <maven.sonatype-central-publishing.plugin.version>0.12.0</maven.sonatype-central-publishing.plugin.version>
-    <maven.source.plugin.version>3.4.0</maven.source.plugin.version>
+    <maven.source.plugin.version>3.5.0</maven.source.plugin.version>
     <maven.javadoc.plugin.version>3.12.0</maven.javadoc.plugin.version>
     <maven.gpg.plugin.version>3.2.8</maven.gpg.plugin.version>
     <sonar.host.url>https://sonarcloud.io</sonar.host.url>
     <sonar.organization>auspis</sonar.organization>
     <sonar.projectKey>auspis_fluent-repo-4j</sonar.projectKey>
-    <jacoco.version>0.8.15</jacoco.version>
+    <jacoco.version>0.8.16</jacoco.version>
+    <mockito.version>5.25.0</mockito.version>
     <argLine/>
+    <!-- What a deploy does on Maven Central: the release workflow publishes on a version tag -->
     <central.autoPublish>false</central.autoPublish>
+    <central.waitUntil>validated</central.waitUntil>
     <!-- Baseline for internal build; consumers bring their own Spring Boot version -->
     <spring-boot.version>4.2.1</spring-boot.version>
     <fluent-sql-4j.version>1.4.4</fluent-sql-4j.version>
@@ -69,6 +74,21 @@
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>ch.lazymaple.f4j</groupId>
+        <artifactId>fluent-sql-4j-bom</artifactId>
+        <version>${fluent-sql-4j.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <!-- Imported first, so that the tests use these versions with every version of Spring Boot -->
+      <dependency>
+        <groupId>org.testcontainers</groupId>
+        <artifactId>testcontainers-bom</artifactId>
+        <version>${testcontainers.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
       <dependency>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-dependencies</artifactId>
@@ -103,9 +123,8 @@
 
     <!-- fluent-sql-4j DSL -->
     <dependency>
-      <groupId>io.github.auspis.fluentsql4j</groupId>
-      <artifactId>api</artifactId>
-      <version>${fluent-sql-4j.version}</version>
+      <groupId>ch.lazymaple.f4j</groupId>
+      <artifactId>fluent-sql-4j-core</artifactId>
     </dependency>
 
     <!-- Spring Boot AutoConfiguration (optional) -->
@@ -117,27 +136,25 @@
 
     <!-- Test dependencies -->
     <dependency>
-      <groupId>io.github.auspis.fluentsql4j</groupId>
-      <artifactId>plugin-mysql</artifactId>
-      <version>${fluent-sql-4j.version}</version>
+      <groupId>ch.lazymaple.f4j</groupId>
+      <artifactId>fluent-sql-4j-mysql</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>io.github.auspis.fluentsql4j</groupId>
-      <artifactId>plugin-postgresql</artifactId>
-      <version>${fluent-sql-4j.version}</version>
+      <groupId>ch.lazymaple.f4j</groupId>
+      <artifactId>fluent-sql-4j-postgresql</artifactId>
       <scope>test</scope>
     </dependency>
 
     <dependency>
-      <groupId>io.github.auspis.fluentsql4j</groupId>
-      <artifactId>test-support</artifactId>
-      <version>${fluent-sql-4j.version}</version>
+      <groupId>ch.lazymaple.f4j</groupId>
+      <artifactId>fluent-sql-4j-core</artifactId>
+      <type>test-jar</type>
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>org.projectlombok</groupId>
-      <artifactId>lombok</artifactId>
+      <groupId>org.mockito</groupId>
+      <artifactId>mockito-core</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -173,25 +190,21 @@
     <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers</artifactId>
-      <version>${testcontainers.version}</version>
       <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers-junit-jupiter</artifactId>
-      <version>${testcontainers.version}</version>
       <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers-mysql</artifactId>
-      <version>${testcontainers.version}</version>
       <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers-postgresql</artifactId>
-      <version>${testcontainers.version}</version>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -231,12 +244,8 @@
             <palantirJavaFormat/>
             <encoding>${project.build.sourceEncoding}</encoding>
             <importOrder>
-              <order>jakarta</order>
-              <order>java</order>
-              <order>javax</order>
-              <order>org</order>
-              <order>com</order>
-              <order>io</order>
+              <!-- one comma-separated list, since only the last <order> counts; the last, empty, group is the rest -->
+              <order>java,javax,org,com,</order>
             </importOrder>
             <removeUnusedImports/>
             <formatAnnotations/>
@@ -255,9 +264,6 @@
             <includes>
               <include>**/*.md</include>
             </includes>
-            <excludes>
-              <exclude>.github/**/*.md</exclude>
-            </excludes>
             <flexmark/>
           </markdown>
         </configuration>
@@ -265,28 +271,43 @@
 
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-resources-plugin</artifactId>
-        <version>${maven.resource.plugin.version}</version>
-        <inherited>false</inherited>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>${maven.compiler.plugin.version}</version>
+        <configuration>
+          <release>${java.version}</release>
+          <showWarnings>true</showWarnings>
+          <compilerArgs>
+            <!-- overloads: the public factories of fluent-sql-4j, overloaded on the types of the expressions -->
+            <arg>-Xlint:all,-overloads</arg>
+            <arg>-Werror</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>${maven.jar.plugin.version}</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Automatic-Module-Name>ch.lazymaple.f4j.repo</Automatic-Module-Name>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>${maven.dependency.plugin.version}</version>
         <executions>
           <execution>
-            <id>install-pre-commit-hook</id>
+            <!-- sets the path of each dependency as a property, such as that of the Mockito agent -->
+            <id>dependency-paths</id>
             <goals>
-              <goal>copy-resources</goal>
+              <goal>properties</goal>
             </goals>
-            <phase>generate-resources</phase>
-            <configuration>
-              <outputDirectory>${basedir}/.git/hooks</outputDirectory>
-              <resources>
-                <resource>
-                  <directory>${basedir}/data/scripts</directory>
-                  <includes>
-                    <include>pre-commit</include>
-                  </includes>
-                  <filtering>false</filtering>
-                </resource>
-              </resources>
-            </configuration>
           </execution>
         </executions>
       </plugin>
@@ -298,17 +319,18 @@
         <inherited>false</inherited>
         <executions>
           <execution>
-            <id>chmod-pre-commit-hook</id>
+            <!-- the pre-commit hook formats the staged files with Spotless; Eclipse installs it on Update Project -->
+            <?m2e execute onConfiguration?>
+            <id>install-git-hooks</id>
             <goals>
               <goal>exec</goal>
             </goals>
-            <phase>process-resources</phase>
+            <phase>initialize</phase>
             <configuration>
-              <executable>chmod</executable>
-              <workingDirectory>${basedir}</workingDirectory>
+              <executable>sh</executable>
+              <workingDirectory>${project.basedir}</workingDirectory>
               <arguments>
-                <argument>+x</argument>
-                <argument>.git/hooks/pre-commit</argument>
+                <argument>scripts/install-git-hooks.sh</argument>
               </arguments>
             </configuration>
           </execution>
@@ -320,7 +342,7 @@
         <artifactId>maven-failsafe-plugin</artifactId>
         <version>${maven.failsafe.plugin.version}</version>
         <configuration>
-          <argLine>${jacocoArgLine} ${argLine}</argLine>
+          <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
           <includes>
             <include>**/*Test.java</include>
             <include>**/*IT.java</include>
@@ -344,7 +366,7 @@
         <version>${maven.surefire.plugin.version}</version>
         <configuration>
           <excludedGroups>${test.groups.slow}</excludedGroups>
-          <argLine>${jacocoArgLine} ${argLine}</argLine>
+          <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
         </configuration>
       </plugin>
       <plugin>
@@ -353,24 +375,35 @@
         <version>${jacoco.version}</version>
         <executions>
           <execution>
-            <id>prepare-agent</id>
             <goals>
               <goal>prepare-agent</goal>
             </goals>
-            <configuration>
-              <propertyName>jacocoArgLine</propertyName>
-              <destFile>${project.build.directory}/jacoco.exec</destFile>
-              <append>true</append>
-            </configuration>
           </execution>
           <execution>
             <id>report</id>
             <goals>
               <goal>report</goal>
             </goals>
-            <phase>verify</phase>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <version>${maven.enforcer.plugin.version}</version>
+        <executions>
+          <execution>
+            <id>enforce-maven</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
             <configuration>
-              <outputDirectory>${project.reporting.outputDirectory}/jacoco</outputDirectory>
+              <rules>
+                <requireMavenVersion>
+                  <version>[3.9.0,)</version>
+                </requireMavenVersion>
+              </rules>
+              <fail>true</fail>
             </configuration>
           </execution>
         </executions>
@@ -458,7 +491,6 @@
             <configuration>
               <doclint>none</doclint>
               <failOnError>false</failOnError>
-              <excludePackageNames>*.helper</excludePackageNames>
             </configuration>
             <executions>
               <execution>
@@ -493,7 +525,7 @@
             <configuration>
               <publishingServerId>central</publishingServerId>
               <autoPublish>${central.autoPublish}</autoPublish>
-              <waitUntil>validated</waitUntil>
+              <waitUntil>${central.waitUntil}</waitUntil>
             </configuration>
           </plugin>
         </plugins>
