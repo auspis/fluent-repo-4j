@@ -48,14 +48,6 @@ Support shared by the tests of several packages is in the `testsupport` package 
 ./mvnw verify -Dgroups=e2e              # only the E2E tests
 ```
 
-Until `fluent-sql-4j` 2.0.0 is on Maven Central, install it first from its `main-v2` branch, in its own clone:
-
-```bash
-./mvnw install -DskipTests
-```
-
-The CI of GitHub does not have it, so it fails on `main-v2` until then.
-
 ## Formatting
 
 Run `./mvnw spotless:apply` before every commit: CI runs `spotless:check` and fails on any difference.
