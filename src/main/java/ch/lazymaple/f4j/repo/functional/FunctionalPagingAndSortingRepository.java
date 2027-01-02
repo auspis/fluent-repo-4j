@@ -11,7 +11,7 @@ import org.springframework.data.repository.Repository;
 @NoRepositoryBean
 public interface FunctionalPagingAndSortingRepository<T, ID> extends Repository<T, ID> {
 
-    ReadResult<List<T>> findAll(Sort sort);
+    Result<List<T>> findAll(Sort sort);
 
-    ReadResult<Page<T>> findAll(Pageable pageable);
+    Result<Page<T>> findAll(Pageable pageable);
 }

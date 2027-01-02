@@ -10,12 +10,14 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.support.SQLExceptionSubclassTranslator;
 import org.springframework.jdbc.support.SQLExceptionTranslator;
 
+import ch.lazymaple.f4j.repo.connection.FailureHandler;
 import ch.lazymaple.f4j.repo.connection.FluentConnectionProvider;
 import ch.lazymaple.f4j.repo.mapping.DslTypeDispatcher;
 import ch.lazymaple.f4j.repo.mapping.FluentEntityInformation;
@@ -74,6 +76,10 @@ public class CoreRepositoryOperations<T, ID> {
     }
 
     // ---- Accessors for facade-specific logic ----
+
+    FailureHandler getFailureHandler() {
+        return new FailureHandler(connectionProvider);
+    }
 
     SaveDecisionResolver<T, ID> getSaveDecisionResolver() {
         return saveDecisionResolver;
@@ -212,7 +218,7 @@ public class CoreRepositoryOperations<T, ID> {
     <S extends T> S insertWithProvidedId(S entity) {
         ID idValue = entityInformation.getId(entity);
         if (idValue == null) {
-            throw new IllegalArgumentException(
+            throw new InvalidDataAccessApiUsageException(
                     "Entity " + entity.getClass().getSimpleName() + " requires ID to be set before save(). "
                             + "No @GeneratedValue found; use application-provided ID strategy, "
                             + "or annotate the @Id field with @GeneratedValue(strategy = GenerationType.IDENTITY).");

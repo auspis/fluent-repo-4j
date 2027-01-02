@@ -46,8 +46,9 @@ Functional repositories are split into dedicated read/write contracts with a Spr
 
 - High-level: `FunctionalCrudRepository` (CRUD) + `FunctionalPagingAndSortingRepository` (paging/sorting)
 - Low-level split: `FunctionalReadRepository` + `FunctionalWriteRepository`
-- Read results: `ReadResult<T>` (`Found`, `NotFound`, `Error`)
-- Write results: `WriteResult<T>` (`Success`, `Error`)
+- Results of a value that exists: `Result<T>` (`Success`, `Failure`)
+- Results of a value that may be missing: `OptionalResult<T>` (`Found`, `NotFound`, `Failure`)
+- Database errors: `FailureHandler` turns them into a `Failure` and marks the transaction to be rolled back
 
 **Design principle**: Minimal Spring coupling while leveraging Spring Data's proven extension points.
 

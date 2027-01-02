@@ -4,7 +4,19 @@ What is still to do. A point that is done is deleted.
 
 ## Before releasing 2.0.0
 
-- review functional interfaces to evaluate merge of read and write operations
+- Derived queries, to fix on the branch `fix/derived-queries`. A method does what its name says, as in Spring Data, or
+  the application does not start and says why. Each fix has its tests, and a final check goes through all the keywords
+  of Spring Data.
+  - Deletes: `deleteFirstBy...` and `deleteTop...By...` delete every matching row, and a delete that returns a list
+    returns `null`.
+  - Conditions: `%` and `_` in `Containing`, `StartingWith` and `EndingWith` are wildcards; a `null` argument throws
+    `NullPointerException`; `IgnoreCase` is ignored with `In`; `OrderBy` uses the property name, not the column.
+  - Limits and slices: `Limit` is ignored, and so is `Top` with a `Pageable`; `Slice.hasNext()` is always `false`.
+  - Single results: a query that finds two rows returns the first one, instead of throwing
+    `IncorrectResultSizeDataAccessException`.
+  - Unsupported: projections and `ScrollPosition` must be rejected at startup.
+- Writes of default and functional repositories: `save`, `saveAll` and the deletes are not transactional, so an error
+  halfway leaves rows written. With functional repositories an error must stay a `Failure`.
 - Maven Central token: `CENTRAL_TOKEN_USERNAME` and `CENTRAL_TOKEN_PASSWORD` hold the token of the new account since
   2 January 2027, not tried yet. Once the coordinates are `ch.lazymaple.f4j`, run `release.yml` by hand with
   `autoPublish = false`, then **Drop** the upload on the portal.

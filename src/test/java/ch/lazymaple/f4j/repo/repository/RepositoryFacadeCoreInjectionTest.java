@@ -9,8 +9,10 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
-import ch.lazymaple.f4j.repo.functional.ReadResult;
-import ch.lazymaple.f4j.repo.functional.ReadResult.Found;
+import ch.lazymaple.f4j.repo.connection.FailureHandler;
+import ch.lazymaple.f4j.repo.connection.FluentConnectionProvider;
+import ch.lazymaple.f4j.repo.functional.Found;
+import ch.lazymaple.f4j.repo.functional.OptionalResult;
 import ch.lazymaple.f4j.repo.testsupport.domain.User;
 
 class RepositoryFacadeCoreInjectionTest {
@@ -38,8 +40,9 @@ class RepositoryFacadeCoreInjectionTest {
         User user = new User("B", "b@test.com").withId(2L);
 
         when(core.findByIdRaw(2L)).thenReturn(Optional.of(user));
+        when(core.getFailureHandler()).thenReturn(new FailureHandler(mock(FluentConnectionProvider.class)));
 
-        ReadResult<User> found = repository.findById(2L);
+        OptionalResult<User> found = repository.findById(2L);
 
         assertThat(found).isInstanceOf(Found.class);
         assertThat(found.orElseThrow()).isEqualTo(user);
@@ -54,8 +57,9 @@ class RepositoryFacadeCoreInjectionTest {
         User user = new User("C", "c@test.com").withId(3L);
 
         when(core.findByIdRaw(3L)).thenReturn(Optional.of(user));
+        when(core.getFailureHandler()).thenReturn(new FailureHandler(mock(FluentConnectionProvider.class)));
 
-        ReadResult<User> found = repository.findById(3L);
+        OptionalResult<User> found = repository.findById(3L);
 
         assertThat(found).isInstanceOf(Found.class);
         assertThat(found.orElseThrow()).isEqualTo(user);

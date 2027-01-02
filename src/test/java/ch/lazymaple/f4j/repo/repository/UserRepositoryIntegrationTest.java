@@ -19,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
@@ -217,6 +218,13 @@ class UserRepositoryIntegrationTest {
             assertThat(page.getNumber()).isZero();
             assertThat(page.isFirst()).isTrue();
             assertThat(page.hasNext()).isTrue();
+        }
+
+        @Test
+        void findAllPaged_unpaged() {
+            final Page<User> page = userRepository.findAll(Pageable.unpaged());
+
+            assertThat(page.getContent()).hasSize(10);
         }
 
         @Test

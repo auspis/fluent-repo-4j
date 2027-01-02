@@ -31,7 +31,7 @@ Write type-safe, declarative database queries without ORM overhead.
 ✅ **Dynamic Query Derivation** — Spring Data–style method-name queries (`findByName`, `findByAgeGreaterThan`, …)  
 ✅ **Custom Query Fragments** — Fluent-sql-4j DSL in Spring Data fragment implementations; multi-datasource safe  
 ✅ **Multi-DataSource Support** — Bind repository groups to different `DataSource` beans with explicit Spring-style refs  
-✅ **Split Functional Repositories** — dedicated read/write interfaces with explicit read states (`Found`, `NotFound`, `Error`) and write states (`Success`, `Error`)
+✅ **Split Functional Repositories** — dedicated read/write interfaces that return `Result` and `OptionalResult` instead of throwing
 
 ---
 
@@ -208,7 +208,7 @@ The library auto-detects the database dialect, scans for `CrudRepository` interf
 | Dynamic query derivation (Spring Data PartTree-style)        | ✅ Supported  | `findBy…`, `countBy…`, `existsBy…`, `deleteBy…`, pagination/sort                                                                                   |
 | Custom query fragments via `FluentRepositoryContextAware<T>` | ✅ Supported  | DSL-powered custom queries with type-safe mapping                                                                                                  |
 | Multi-datasource repository groups                           | ✅ Supported  | One `@EnableFluentRepositories` block per group                                                                                                    |
-| Functional repositories (split read/write results)           | ✅ Supported  | High-level: `FunctionalCrudRepository`, `FunctionalPagingAndSortingRepository`; low-level: `FunctionalReadRepository`, `FunctionalWriteRepository` |
+| Functional repositories (results instead of errors)          | ✅ Supported  | High-level: `FunctionalCrudRepository`, `FunctionalPagingAndSortingRepository`; low-level: `FunctionalReadRepository`, `FunctionalWriteRepository` |
 | `@GeneratedValue(SEQUENCE)`                                  | 🔜 Planned   | Planned for a future release                                                                                                                       |
 | Object relationships (one-to-many, many-to-many)             | ⚙️ By Design | Keep it simple: use separate repositories and explicit queries                                                                                     |
 | Persistence context / first-level cache                      | ⚙️ By Design | Not applicable to JDBC; each query returns fresh objects                                                                                           |
@@ -217,14 +217,14 @@ The library auto-detects the database dialect, scans for `CrudRepository` interf
 
 ## Further Reading
 
-|                          Document                           |                                              Description                                              |
-|-------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
-| [USAGE_EXAMPLES.md](docs/USAGE_EXAMPLES.md)                 | Complete examples: ID strategies, UUID keys, transactions, multi-datasource, custom fragments         |
-| [DYNAMIC_METHOD_QUERIES.md](docs/DYNAMIC_METHOD_QUERIES.md) | Full reference for query derivation: operators, pagination, sorting, return types, limitations        |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md)                     | Deep dive into internal components, data flow diagrams, connection management, and extension points   |
-| [MIGRATION_GUIDE.md](docs/MIGRATION_GUIDE.md)               | From 1.4.5 to 2.0.0                                                                                   |
-| [TEST.md](docs/TEST.md)                                     | Building the project, running tests, test pyramid, code coverage, and formatting                      |
-| [FUNCTIONAL_REPOSITORY.md](docs/FUNCTIONAL_REPOSITORY.md)   | Functional repositories: `ReadResult<T>` and `WriteResult<T>`, error model, usage examples, migration |
+|                          Document                           |                                             Description                                             |
+|-------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
+| [USAGE_EXAMPLES.md](docs/USAGE_EXAMPLES.md)                 | Complete examples: ID strategies, UUID keys, transactions, multi-datasource, custom fragments       |
+| [DYNAMIC_METHOD_QUERIES.md](docs/DYNAMIC_METHOD_QUERIES.md) | Full reference for query derivation: operators, pagination, sorting, return types, limitations      |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md)                     | Deep dive into internal components, data flow diagrams, connection management, and extension points |
+| [MIGRATION_GUIDE.md](docs/MIGRATION_GUIDE.md)               | From 1.4.5 to 2.0.0                                                                                 |
+| [TEST.md](docs/TEST.md)                                     | Building the project, running tests, test pyramid, code coverage, and formatting                    |
+| [FUNCTIONAL_REPOSITORY.md](docs/FUNCTIONAL_REPOSITORY.md)   | Functional repositories: `Result<T>` and `OptionalResult<T>`, failures, transactions                |
 
 ---
 

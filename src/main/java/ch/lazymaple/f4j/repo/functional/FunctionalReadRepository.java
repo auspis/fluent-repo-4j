@@ -8,13 +8,13 @@ import org.springframework.data.repository.Repository;
 @NoRepositoryBean
 public interface FunctionalReadRepository<T, ID> extends Repository<T, ID> {
 
-    ReadResult<T> findById(ID id);
+    OptionalResult<T> findById(ID id);
 
-    ReadResult<Boolean> existsById(ID id);
+    Result<Boolean> existsById(ID id);
 
-    ReadResult<List<T>> findAll();
+    Result<List<T>> findAll();
 
-    ReadResult<List<T>> findAllById(Iterable<ID> ids);
+    Result<List<T>> findAllById(Iterable<ID> ids);
 
-    ReadResult<Long> count();
+    Result<Long> count();
 }

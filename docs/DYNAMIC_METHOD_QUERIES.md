@@ -182,13 +182,8 @@ public interface UserRepository extends CrudRepository<User, Long>,
 
 ### Functional return types
 
-- Read-derived methods use `ReadResult<T>` wrappers:
-  - Single-result find methods: `ReadResult<Entity>` (`NotFound` when no row)
-  - Multi-result find methods: `ReadResult<List<Entity>>` (`NotFound` when no rows)
-  - Count methods: `ReadResult<Long>`
-  - Exists methods: `ReadResult<Boolean>`
-- Write-derived delete methods use `WriteResult<T>` wrappers:
-  - `WriteResult<Long>`, `WriteResult<Integer>`, or `WriteResult<Boolean>`
+A functional repository returns `OptionalResult<T>` for a single value and `Result<T>` for everything else: see
+[Derived query return types](FUNCTIONAL_REPOSITORY.md#derived-query-return-types).
 
 ---
 

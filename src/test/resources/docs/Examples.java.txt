@@ -51,8 +51,8 @@ class Order implements FluentPersistable<UUID> {
 interface OrderRepository extends CrudRepository<Order, UUID> {}
 class AuditBuildHook extends ch.lazymaple.f4j.sql.hook.BuildHook {}
 interface FunctionalUsers extends FunctionalCrudRepository<User, Long> {
-    ReadResult<User> findByEmail(String email);
-    ReadResult<List<User>> findByName(String name);
+    OptionalResult<User> findByEmail(String email);
+    Result<List<User>> findByName(String name);
 }
 class Examples {
     UserRepository userRepository;

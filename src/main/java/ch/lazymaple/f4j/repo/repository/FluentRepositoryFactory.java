@@ -1,6 +1,11 @@
 package ch.lazymaple.f4j.repo.repository;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.springframework.data.projection.ProjectionFactory;
 import org.springframework.data.repository.core.EntityInformation;
@@ -18,9 +23,12 @@ import ch.lazymaple.f4j.repo.connection.FluentConnectionProvider;
 import ch.lazymaple.f4j.repo.fragment.FluentRepositoryContext;
 import ch.lazymaple.f4j.repo.fragment.FluentRepositoryContextAware;
 import ch.lazymaple.f4j.repo.fragment.FluentRepositoryContextFactory;
+import ch.lazymaple.f4j.repo.functional.FunctionalCrudRepository;
 import ch.lazymaple.f4j.repo.functional.FunctionalPagingAndSortingRepository;
 import ch.lazymaple.f4j.repo.functional.FunctionalReadRepository;
 import ch.lazymaple.f4j.repo.functional.FunctionalWriteRepository;
+import ch.lazymaple.f4j.repo.functional.OptionalResult;
+import ch.lazymaple.f4j.repo.functional.Result;
 import ch.lazymaple.f4j.repo.mapping.FluentEntityInformation;
 import ch.lazymaple.f4j.repo.mapping.FluentEntityRowMapper;
 import ch.lazymaple.f4j.repo.mapping.FluentEntityWriter;
@@ -139,6 +147,33 @@ public class FluentRepositoryFactory extends RepositoryFactorySupport {
     static boolean isFunctionalRepository(Class<?> repositoryInterface) {
         return FunctionalReadRepository.class.isAssignableFrom(repositoryInterface)
                 || FunctionalPagingAndSortingRepository.class.isAssignableFrom(repositoryInterface)
-                || FunctionalWriteRepository.class.isAssignableFrom(repositoryInterface);
+                || FunctionalWriteRepository.class.isAssignableFrom(repositoryInterface)
+                || declaresMethodsWithResults(repositoryInterface);
+    }
+
+    private static boolean declaresMethodsWithResults(Class<?> repositoryInterface) {
+        List<Method> served = Arrays.stream(repositoryInterface.getMethods())
+                .filter(method -> !method.isDefault() && !Modifier.isStatic(method.getModifiers()))
+                .filter(FluentRepositoryFactory::isServedByFunctionalRepository)
+                .toList();
+        if (served.stream().noneMatch(FluentRepositoryFactory::returnsResult)) {
+            return false;
+        }
+        if (!served.stream().allMatch(FluentRepositoryFactory::returnsResult)) {
+            throw new IllegalStateException("Declare all the repository methods of " + repositoryInterface.getName()
+                    + " with Result or OptionalResult, or none of them");
+        }
+        return true;
+    }
+
+    private static boolean isServedByFunctionalRepository(Method method) {
+        return Stream.<Class<?>>of(FunctionalCrudRepository.class, FunctionalPagingAndSortingRepository.class)
+                .flatMap(repository -> Arrays.stream(repository.getMethods()))
+                .anyMatch(served -> served.getName().equals(method.getName())
+                        && served.getParameterCount() == method.getParameterCount());
+    }
+
+    private static boolean returnsResult(Method method) {
+        return method.getReturnType() == Result.class || method.getReturnType() == OptionalResult.class;
     }
 }

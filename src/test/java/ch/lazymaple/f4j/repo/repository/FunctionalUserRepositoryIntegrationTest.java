@@ -15,14 +15,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
 import org.springframework.test.context.ActiveProfiles;
 
-import ch.lazymaple.f4j.repo.functional.ReadResult;
-import ch.lazymaple.f4j.repo.functional.ReadResult.Found;
-import ch.lazymaple.f4j.repo.functional.ReadResult.NotFound;
-import ch.lazymaple.f4j.repo.functional.WriteResult;
-import ch.lazymaple.f4j.repo.functional.WriteResult.Success;
+import ch.lazymaple.f4j.repo.functional.Found;
+import ch.lazymaple.f4j.repo.functional.NotFound;
+import ch.lazymaple.f4j.repo.functional.OptionalResult;
+import ch.lazymaple.f4j.repo.functional.Result;
+import ch.lazymaple.f4j.repo.functional.Success;
 import ch.lazymaple.f4j.repo.testsupport.domain.User;
 import ch.lazymaple.f4j.repo.testsupport.example.FunctionalUserCrudRepository;
 import ch.lazymaple.f4j.repo.testsupport.example.FunctionalUserRepository;
@@ -32,7 +33,7 @@ import ch.lazymaple.f4j.sql.testsupport.annotation.IntegrationTest;
 
 /**
  * Integration test for functional repository operations.
- * Verifies split read/write wrappers and explicit found/not-found behavior.
+ * Verifies the results of the functional repositories on a database.
  */
 @IntegrationTest
 @SpringBootTest(classes = TestApplication.class)
@@ -66,19 +67,19 @@ class FunctionalUserRepositoryIntegrationTest {
     void crudOnlyRepositorySupportsCoreCrudOperations() {
         User created = new User("Crud User", "crud@test.com").withId(777L);
 
-        WriteResult<User> saveResult = crudRepository.save(created);
+        Result<User> saveResult = crudRepository.save(created);
         assertThat(saveResult).isInstanceOf(Success.class);
         assertThat(saveResult.orElseThrow().getId()).isEqualTo(777L);
 
-        ReadResult<User> foundResult = crudRepository.findById(777L);
+        OptionalResult<User> foundResult = crudRepository.findById(777L);
         assertThat(foundResult).isInstanceOf(Found.class);
         assertThat(foundResult.orElseThrow().getEmail()).isEqualTo("crud@test.com");
 
-        WriteResult<Boolean> deleteResult = crudRepository.deleteById(777L);
+        Result<Boolean> deleteResult = crudRepository.deleteById(777L);
         assertThat(deleteResult).isInstanceOf(Success.class);
         assertThat(deleteResult.orElseThrow()).isTrue();
 
-        ReadResult<User> deletedLookup = crudRepository.findById(777L);
+        OptionalResult<User> deletedLookup = crudRepository.findById(777L);
         assertThat(deletedLookup).isInstanceOf(NotFound.class);
     }
 
@@ -88,7 +89,7 @@ class FunctionalUserRepositoryIntegrationTest {
         @Test
         void saveReturnsSuccess() {
             User user = new User("Functional User", "func@example.com").withId(20L);
-            WriteResult<User> result = repository.save(user);
+            Result<User> result = repository.save(user);
 
             assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow().getName()).isEqualTo("Functional User");
@@ -100,7 +101,7 @@ class FunctionalUserRepositoryIntegrationTest {
                     new User("Batch1", "batch1@test.com").withId(30L),
                     new User("Batch2", "batch2@test.com").withId(31L));
 
-            WriteResult<List<User>> result = repository.saveAll(users);
+            Result<List<User>> result = repository.saveAll(users);
             assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).hasSize(2);
         }
@@ -111,7 +112,7 @@ class FunctionalUserRepositoryIntegrationTest {
 
         @Test
         void findByIdReturnsSuccessWithValue() {
-            ReadResult<User> result = repository.findById(1L);
+            OptionalResult<User> result = repository.findById(1L);
             assertThat(result).isInstanceOf(Found.class);
             assertThat(result.orElseThrow()).satisfies(user -> {
                 assertThat(user.getName()).isEqualTo("John Doe");
@@ -120,43 +121,43 @@ class FunctionalUserRepositoryIntegrationTest {
 
         @Test
         void findByIdReturnsNotFound() {
-            ReadResult<User> result = repository.findById(999L);
+            OptionalResult<User> result = repository.findById(999L);
             assertThat(result).isInstanceOf(NotFound.class);
             assertThat(result.isNotFound()).isTrue();
         }
 
         @Test
         void findAllReturnsSuccess() {
-            ReadResult<List<User>> result = repository.findAll();
-            assertThat(result).isInstanceOf(Found.class);
+            Result<List<User>> result = repository.findAll();
+            assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).hasSize(10);
         }
 
         @Test
         void findAllByIdReturnsSuccess() {
-            ReadResult<List<User>> result = repository.findAllById(List.of(1L, 2L, 999L));
-            assertThat(result).isInstanceOf(Found.class);
+            Result<List<User>> result = repository.findAllById(List.of(1L, 2L, 999L));
+            assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).hasSize(2);
         }
 
         @Test
         void existsByIdReturnsTrue() {
-            ReadResult<Boolean> result = repository.existsById(1L);
-            assertThat(result).isInstanceOf(Found.class);
+            Result<Boolean> result = repository.existsById(1L);
+            assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isTrue();
         }
 
         @Test
         void existsByIdReturnsFalse() {
-            ReadResult<Boolean> result = repository.existsById(999L);
-            assertThat(result).isInstanceOf(Found.class);
+            Result<Boolean> result = repository.existsById(999L);
+            assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isFalse();
         }
 
         @Test
         void countReturnsSuccess() {
-            ReadResult<Long> result = repository.count();
-            assertThat(result).isInstanceOf(Found.class);
+            Result<Long> result = repository.count();
+            assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isEqualTo(10L);
         }
     }
@@ -166,7 +167,7 @@ class FunctionalUserRepositoryIntegrationTest {
 
         @Test
         void deleteByIdReturnsTrueWhenExists() {
-            WriteResult<Boolean> result = repository.deleteById(1L);
+            Result<Boolean> result = repository.deleteById(1L);
             assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isTrue();
 
@@ -175,7 +176,7 @@ class FunctionalUserRepositoryIntegrationTest {
 
         @Test
         void deleteByIdReturnsFalseWhenNotFound() {
-            WriteResult<Boolean> result = repository.deleteById(999L);
+            Result<Boolean> result = repository.deleteById(999L);
             assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isFalse();
         }
@@ -183,21 +184,21 @@ class FunctionalUserRepositoryIntegrationTest {
         @Test
         void deleteReturnsSuccess() {
             User user = repository.findById(1L).orElseThrow();
-            WriteResult<Boolean> result = repository.delete(user);
+            Result<Boolean> result = repository.delete(user);
             assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isTrue();
         }
 
         @Test
         void deleteAllByIdReturnsCount() {
-            WriteResult<Long> result = repository.deleteAllById(List.of(1L, 2L, 999L));
+            Result<Long> result = repository.deleteAllById(List.of(1L, 2L, 999L));
             assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isEqualTo(2L);
         }
 
         @Test
         void deleteAllReturnsCount() {
-            WriteResult<Long> result = repository.deleteAll();
+            Result<Long> result = repository.deleteAll();
             assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isEqualTo(10L);
         }
@@ -208,8 +209,8 @@ class FunctionalUserRepositoryIntegrationTest {
 
         @Test
         void findAllSortedReturnsSuccess() {
-            ReadResult<List<User>> result = repository.findAll(Sort.by("name"));
-            assertThat(result).isInstanceOf(Found.class);
+            Result<List<User>> result = repository.findAll(Sort.by("name"));
+            assertThat(result).isInstanceOf(Success.class);
             List<User> users = result.orElseThrow();
             assertThat(users).hasSize(10);
             assertThat(users.get(0).getName()).isLessThanOrEqualTo(users.get(1).getName());
@@ -217,8 +218,8 @@ class FunctionalUserRepositoryIntegrationTest {
 
         @Test
         void findAllPagedReturnsSuccess() {
-            ReadResult<Page<User>> result = repository.findAll(PageRequest.of(0, 3, Sort.by("name")));
-            assertThat(result).isInstanceOf(Found.class);
+            Result<Page<User>> result = repository.findAll(PageRequest.of(0, 3, Sort.by("name")));
+            assertThat(result).isInstanceOf(Success.class);
             Page<User> page = result.orElseThrow();
             assertThat(page.getContent()).hasSize(3);
             assertThat(page.getTotalElements()).isEqualTo(10);
@@ -230,49 +231,92 @@ class FunctionalUserRepositoryIntegrationTest {
     class DerivedQueryScenarios {
 
         @Test
+        void findByActivePagedReturnsRequestedPage() {
+            final List<Long> active = activeIds();
+
+            final Page<User> page = repository
+                    .findByActive(true, PageRequest.of(1, 2, Sort.by("id")))
+                    .orElseThrow();
+
+            assertThat(page.getContent()).extracting(User::getId).containsExactlyElementsOf(active.subList(2, 4));
+            assertThat(page.getTotalElements()).isEqualTo(active.size());
+        }
+
+        @Test
+        void findByAgeGreaterThanSlicedReturnsRequestedSlice() {
+            final Slice<User> slice = repository
+                    .findByAgeGreaterThan(0, PageRequest.of(1, 2, Sort.by("id")))
+                    .orElseThrow();
+
+            assertThat(slice.getContent()).hasSize(2);
+            assertThat(slice.getNumber()).isEqualTo(1);
+        }
+
+        @Test
+        void findByNameWithPageableReturnsList() {
+            final Result<List<User>> result = repository.findByName("John Doe", PageRequest.of(0, 5));
+
+            assertThat(result.orElseThrow()).extracting(User::getName).containsExactly("John Doe");
+        }
+
+        @Test
+        void findFirstByActiveWithPageableReturnsFound() {
+            final OptionalResult<User> result = repository.findFirstByActive(true, PageRequest.of(0, 1, Sort.by("id")));
+
+            assertThat(result.orElseThrow().getId()).isEqualTo(activeIds().get(0));
+        }
+
+        private List<Long> activeIds() {
+            return repository.findAll(Sort.by("id")).orElseThrow().stream()
+                    .filter(User::getActive)
+                    .map(User::getId)
+                    .toList();
+        }
+
+        @Test
         void findByEmailReturnsSuccess() {
-            ReadResult<User> result = repository.findByEmail("john@example.com");
+            OptionalResult<User> result = repository.findByEmail("john@example.com");
             assertThat(result).isInstanceOf(Found.class);
             assertThat(result.orElseThrow().getName()).isEqualTo("John Doe");
         }
 
         @Test
         void findByEmailReturnsNotFound() {
-            ReadResult<User> result = repository.findByEmail("nonexistent@example.com");
+            OptionalResult<User> result = repository.findByEmail("nonexistent@example.com");
             assertThat(result).isInstanceOf(NotFound.class);
         }
 
         @Test
         void findByNameFound() {
-            ReadResult<List<User>> result = repository.findByName("John Doe");
-            assertThat(result).isInstanceOf(Found.class);
+            Result<List<User>> result = repository.findByName("John Doe");
+            assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isNotEmpty();
         }
 
         @Test
         void findByNameNotFound() {
-            ReadResult<List<User>> result = repository.findByName("Unknown");
-            assertThat(result).isInstanceOf(NotFound.class);
+            Result<List<User>> result = repository.findByName("Unknown");
+            assertThat(result.orElseThrow()).isEmpty();
         }
 
         @Test
         void countByActiveReturnsSuccess() {
-            ReadResult<Long> result = repository.countByActive(true);
-            assertThat(result).isInstanceOf(Found.class);
+            Result<Long> result = repository.countByActive(true);
+            assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isGreaterThan(0L);
         }
 
         @Test
         void existsByEmailReturnsSuccess() {
-            ReadResult<Boolean> result = repository.existsByEmail("john@example.com");
-            assertThat(result).isInstanceOf(Found.class);
+            Result<Boolean> result = repository.existsByEmail("john@example.com");
+            assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isTrue();
         }
 
         @Test
         void existsByEmailReturnsFalse() {
-            ReadResult<Boolean> result = repository.existsByEmail("nobody@example.com");
-            assertThat(result).isInstanceOf(Found.class);
+            Result<Boolean> result = repository.existsByEmail("nobody@example.com");
+            assertThat(result).isInstanceOf(Success.class);
             assertThat(result.orElseThrow()).isFalse();
         }
     }

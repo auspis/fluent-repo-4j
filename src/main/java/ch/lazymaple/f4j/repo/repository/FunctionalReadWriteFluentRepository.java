@@ -8,8 +8,8 @@ import org.springframework.data.domain.Sort;
 
 import ch.lazymaple.f4j.repo.functional.FunctionalCrudRepository;
 import ch.lazymaple.f4j.repo.functional.FunctionalPagingAndSortingRepository;
-import ch.lazymaple.f4j.repo.functional.ReadResult;
-import ch.lazymaple.f4j.repo.functional.WriteResult;
+import ch.lazymaple.f4j.repo.functional.OptionalResult;
+import ch.lazymaple.f4j.repo.functional.Result;
 
 public class FunctionalReadWriteFluentRepository<T, ID>
         implements FunctionalCrudRepository<T, ID>, FunctionalPagingAndSortingRepository<T, ID> {
@@ -23,72 +23,72 @@ public class FunctionalReadWriteFluentRepository<T, ID>
     }
 
     @Override
-    public ReadResult<T> findById(ID id) {
+    public OptionalResult<T> findById(ID id) {
         return readRepository.findById(id);
     }
 
     @Override
-    public ReadResult<Boolean> existsById(ID id) {
+    public Result<Boolean> existsById(ID id) {
         return readRepository.existsById(id);
     }
 
     @Override
-    public ReadResult<List<T>> findAll() {
+    public Result<List<T>> findAll() {
         return readRepository.findAll();
     }
 
     @Override
-    public ReadResult<List<T>> findAllById(Iterable<ID> ids) {
+    public Result<List<T>> findAllById(Iterable<ID> ids) {
         return readRepository.findAllById(ids);
     }
 
     @Override
-    public ReadResult<Long> count() {
+    public Result<Long> count() {
         return readRepository.count();
     }
 
     @Override
-    public ReadResult<List<T>> findAll(Sort sort) {
+    public Result<List<T>> findAll(Sort sort) {
         return readRepository.findAll(sort);
     }
 
     @Override
-    public ReadResult<Page<T>> findAll(Pageable pageable) {
+    public Result<Page<T>> findAll(Pageable pageable) {
         return readRepository.findAll(pageable);
     }
 
     @Override
-    public <S extends T> WriteResult<S> save(S entity) {
+    public <S extends T> Result<S> save(S entity) {
         return writeRepository.save(entity);
     }
 
     @Override
-    public <S extends T> WriteResult<List<S>> saveAll(Iterable<S> entities) {
+    public <S extends T> Result<List<S>> saveAll(Iterable<S> entities) {
         return writeRepository.saveAll(entities);
     }
 
     @Override
-    public WriteResult<Boolean> deleteById(ID id) {
+    public Result<Boolean> deleteById(ID id) {
         return writeRepository.deleteById(id);
     }
 
     @Override
-    public WriteResult<Boolean> delete(T entity) {
+    public Result<Boolean> delete(T entity) {
         return writeRepository.delete(entity);
     }
 
     @Override
-    public WriteResult<Long> deleteAllById(Iterable<? extends ID> ids) {
+    public Result<Long> deleteAllById(Iterable<? extends ID> ids) {
         return writeRepository.deleteAllById(ids);
     }
 
     @Override
-    public WriteResult<Long> deleteAll(Iterable<? extends T> entities) {
+    public Result<Long> deleteAll(Iterable<? extends T> entities) {
         return writeRepository.deleteAll(entities);
     }
 
     @Override
-    public WriteResult<Long> deleteAll() {
+    public Result<Long> deleteAll() {
         return writeRepository.deleteAll();
     }
 }

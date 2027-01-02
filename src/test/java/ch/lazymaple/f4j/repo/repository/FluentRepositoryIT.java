@@ -86,12 +86,12 @@ class FluentRepositoryIT {
         }
 
         @Test
-        void save_nullId_throwsIllegalArgument() {
+        void save_nullId_throwsInvalidDataAccessApiUsage() {
             User user = new User("NoId", "noid@example.com", 25);
             // id is null, no @GeneratedValue → should throw
 
             assertThatThrownBy(() -> repository.save(user))
-                    .isInstanceOf(IllegalArgumentException.class)
+                    .isInstanceOf(org.springframework.dao.InvalidDataAccessApiUsageException.class)
                     .hasMessageContaining("requires ID to be set before save()");
         }
 

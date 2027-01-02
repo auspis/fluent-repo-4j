@@ -13,12 +13,14 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -33,18 +35,16 @@ import org.springframework.data.repository.core.RepositoryMetadata;
 import org.springframework.data.repository.core.support.DefaultRepositoryMetadata;
 
 import ch.lazymaple.f4j.repo.connection.FluentConnectionProvider;
+import ch.lazymaple.f4j.repo.functional.Failure;
+import ch.lazymaple.f4j.repo.functional.Found;
 import ch.lazymaple.f4j.repo.functional.FunctionalCrudRepository;
 import ch.lazymaple.f4j.repo.functional.FunctionalReadRepository;
 import ch.lazymaple.f4j.repo.functional.FunctionalWriteRepository;
-import ch.lazymaple.f4j.repo.functional.ReadResult;
-import ch.lazymaple.f4j.repo.functional.ReadResult.Error;
-import ch.lazymaple.f4j.repo.functional.ReadResult.Found;
-import ch.lazymaple.f4j.repo.functional.ReadResult.NotFound;
-import ch.lazymaple.f4j.repo.functional.WriteResult;
-import ch.lazymaple.f4j.repo.functional.WriteResult.Success;
+import ch.lazymaple.f4j.repo.functional.NotFound;
+import ch.lazymaple.f4j.repo.functional.OptionalResult;
+import ch.lazymaple.f4j.repo.functional.Result;
+import ch.lazymaple.f4j.repo.functional.Success;
 import ch.lazymaple.f4j.repo.mapping.FluentEntityInformation;
-import ch.lazymaple.f4j.repo.query.FluentRepositoryQueryTest.FoundReadFunctionalCase.ListEntityFoundReadFunctionalCase;
-import ch.lazymaple.f4j.repo.query.FluentRepositoryQueryTest.FoundReadFunctionalCase.SingleEntityFoundReadFunctionalCase;
 import ch.lazymaple.f4j.repo.testsupport.domain.User;
 import ch.lazymaple.f4j.sql.dsl.DSL;
 import ch.lazymaple.f4j.sql.dsl.DeleteBuilder;
@@ -53,45 +53,57 @@ import ch.lazymaple.f4j.sql.dsl.SelectBuilder;
 class FluentRepositoryQueryTest {
 
     interface ReadProbeRepository extends FunctionalReadRepository<User, Long> {
-        ReadResult<User> findByEmail(String email);
+        OptionalResult<User> findByEmail(String email);
 
-        ReadResult<List<User>> findByName(String name);
+        Result<List<User>> findByName(String name);
 
-        ReadResult<List<User>> findByName(String name, Sort sort);
+        Result<List<User>> findByName(String name, Sort sort);
 
-        ReadResult<Stream<User>> findStreamByName(String name);
+        Result<Stream<User>> findStreamByName(String name);
 
-        ReadResult<Long> countByActive(Boolean active);
+        Result<Long> countByActive(Boolean active);
 
-        ReadResult<Boolean> existsByEmail(String email);
-    }
-
-    interface InvalidReadProbeRepository extends FunctionalReadRepository<User, Long> {
-        ReadResult<java.util.Optional<User>> findByEmail(String email);
+        Result<Boolean> existsByEmail(String email);
     }
 
     interface WriteProbeRepository extends FunctionalWriteRepository<User, Long> {
-        WriteResult<Long> deleteByEmail(String email);
+        Result<Long> deleteByEmail(String email);
 
-        WriteResult<Boolean> deleteByName(String name);
+        Result<Boolean> deleteByName(String name);
     }
 
     interface CrudProbeRepository extends FunctionalCrudRepository<User, Long> {
-        ReadResult<User> findByEmail(String email);
+        OptionalResult<User> findByEmail(String email);
 
-        WriteResult<Long> deleteByEmail(String email);
+        Result<Long> deleteByEmail(String email);
     }
 
-    interface InvalidWriteProbeRepository extends FunctionalWriteRepository<User, Long> {
-        WriteResult<User> findByEmail(String email);
+    interface InvalidProbeRepository extends Repository<User, Long> {
+        Result<User> findByEmail(String email);
+
+        OptionalResult<java.util.Optional<User>> findByName(String name);
+
+        OptionalResult<List<User>> findByAge(Integer age);
+
+        Result<Set<User>> findByActive(Boolean active);
+
+        Result<Integer> countByActive(Boolean active);
+
+        Result<Long> existsByEmail(String email);
+
+        OptionalResult<Long> deleteByEmail(String email);
+
+        Result<String> deleteByName(String name);
+
+        Success<User> findByPreferences(String preferences);
+
+        Result<Page<User>> findByPlaceOfResidence(String placeOfResidence);
     }
 
-    interface InvalidReadCountProbeRepository extends FunctionalReadRepository<User, Long> {
-        ReadResult<Integer> countByActive(Boolean active);
-    }
+    interface PagedResultProbeRepository extends Repository<User, Long> {
+        Result<List<User>> findByName(String name, Pageable pageable);
 
-    interface InvalidReadExistsProbeRepository extends FunctionalReadRepository<User, Long> {
-        ReadResult<Long> existsByEmail(String email);
+        Result<List<User>> findByEmail(String email, Pageable pageable, Sort sort);
     }
 
     interface StandardProbeRepository extends Repository<User, Long> {
@@ -126,121 +138,118 @@ class FluentRepositoryQueryTest {
         Slice<User> findByName(String name, Pageable pageable);
     }
 
-    @Test
-    void validReadWrapperConstructs() {
-        assertDoesNotThrow(() -> queryFor(ReadProbeRepository.class, "findByEmail", String.class));
-        assertDoesNotThrow(() -> queryFor(ReadProbeRepository.class, "findByName", String.class));
-        assertDoesNotThrow(() -> queryFor(ReadProbeRepository.class, "countByActive", Boolean.class));
-        assertDoesNotThrow(() -> queryFor(ReadProbeRepository.class, "existsByEmail", String.class));
-    }
+    @ParameterizedTest
+    @ValueSource(strings = {"findByEmail", "findByName", "countByActive", "existsByEmail"})
+    void of_shouldAcceptResultReturnTypes(String methodName) {
+        final Class<?> parameterType = "countByActive".equals(methodName) ? Boolean.class : String.class;
 
-    @Test
-    void readWrapperRejectsOptionalInnerType() {
-        assertThatThrownBy(() -> queryFor(InvalidReadProbeRepository.class, "findByEmail", String.class))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("ReadResult does not support Optional inner types");
-    }
-
-    @Test
-    void readWrapperRejectsInvalidCountAndExistsInnerTypes() {
-        assertThatThrownBy(() -> queryFor(InvalidReadCountProbeRepository.class, "countByActive", Boolean.class))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Unsupported ReadResult inner type for count-derived query");
-
-        assertThatThrownBy(() -> queryFor(InvalidReadExistsProbeRepository.class, "existsByEmail", String.class))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Unsupported ReadResult inner type for exists-derived query");
-    }
-
-    @Test
-    void writeWrapperRejectsNonDeleteDerivedMethods() {
-        assertThatThrownBy(() -> queryFor(InvalidWriteProbeRepository.class, "findByEmail", String.class))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("WriteResult is supported only for delete-derived query methods");
-    }
-
-    @Test
-    void validCrudWrapperConstructs() {
-        assertDoesNotThrow(() -> queryFor(CrudProbeRepository.class, "findByEmail", String.class));
-        assertDoesNotThrow(() -> queryFor(CrudProbeRepository.class, "deleteByEmail", String.class));
+        assertDoesNotThrow(() -> queryFor(ReadProbeRepository.class, methodName, parameterType));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"findByEmail", "findByName", "findStreamByName"})
-    void adaptReadSingleResultFunctionalOnResultWithEmptyInputReturnsNotFound(String repositoryMethod)
-            throws Exception {
-        FluentRepositoryQuery<User, Long> query = queryFor(ReadProbeRepository.class, repositoryMethod, String.class);
-
-        Object result = invoke(
-                query,
-                "adaptSelectResultReadFunctional",
-                new Class<?>[] {List.class, Object[].class},
-                List.of(),
-                new Object[0]);
-
-        assertThat(result).isInstanceOf(NotFound.class);
+    @MethodSource("invalidMethods")
+    void of_shouldRejectUnsupportedReturnTypes(String methodName, Class<?> parameterType) {
+        assertThatThrownBy(() -> queryFor(InvalidProbeRepository.class, methodName, parameterType))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(methodName);
     }
 
-    @ParameterizedTest
-    @MethodSource("foundReadFunctionalCases")
-    @SuppressWarnings("unchecked")
-    void adaptReadSingleResultFunctionalOnResultWithOneElementReturnsFound(FoundReadFunctionalCase testCase)
-            throws Exception {
-        FluentRepositoryQuery<User, Long> query =
-                queryFor(ReadProbeRepository.class, testCase.repositoryMethod(), String.class);
-
-        Object result = invoke(
-                query,
-                "adaptSelectResultReadFunctional",
-                new Class<?>[] {List.class, Object[].class},
-                List.of(testCase.user()),
-                new Object[0]);
-
-        switch (testCase) {
-            case SingleEntityFoundReadFunctionalCase singleEntityCase ->
-                assertThat(result)
-                        .isInstanceOf(Found.class)
-                        .extracting(r -> ((Found<User>) r).value())
-                        .isEqualTo(singleEntityCase.user());
-            case ListEntityFoundReadFunctionalCase listEntityCase ->
-                assertThat(result)
-                        .isInstanceOf(Found.class)
-                        .extracting(r -> ((Found<List<User>>) r).value(), InstanceOfAssertFactories.LIST)
-                        .hasSize(1)
-                        .containsExactly(listEntityCase.user());
-        }
-    }
-
-    private static Stream<FoundReadFunctionalCase> foundReadFunctionalCases() {
+    private static Stream<Arguments> invalidMethods() {
         return Stream.of(
-                new SingleEntityFoundReadFunctionalCase("findByEmail", new User("User", "u@test.com").withId(10L)),
-                new ListEntityFoundReadFunctionalCase("findByName", new User("List", "list@test.com").withId(11L)));
-    }
-
-    sealed interface FoundReadFunctionalCase {
-        String repositoryMethod();
-
-        User user();
-
-        record SingleEntityFoundReadFunctionalCase(String repositoryMethod, User user)
-                implements FoundReadFunctionalCase {}
-
-        record ListEntityFoundReadFunctionalCase(String repositoryMethod, User user)
-                implements FoundReadFunctionalCase {}
+                Arguments.of("findByEmail", String.class),
+                Arguments.of("findByName", String.class),
+                Arguments.of("findByAge", Integer.class),
+                Arguments.of("findByActive", Boolean.class),
+                Arguments.of("countByActive", Boolean.class),
+                Arguments.of("existsByEmail", String.class),
+                Arguments.of("deleteByEmail", String.class),
+                Arguments.of("deleteByName", String.class),
+                Arguments.of("findByPreferences", String.class),
+                Arguments.of("findByPlaceOfResidence", String.class));
     }
 
     @Test
-    void adaptWriteDeleteResultSupportsLongAndBoolean() throws Exception {
-        FluentRepositoryQuery<User, Long> longDelete =
+    void of_shouldDescribePageableResultByItsMethodName() throws Exception {
+        final FluentRepositoryQuery<User, Long> query =
+                queryFor(PagedResultProbeRepository.class, "findByName", String.class, Pageable.class);
+
+        assertThat(query.getQueryMethod().getName()).isEqualTo("findByName");
+    }
+
+    @Test
+    void of_shouldRejectPageableWithSort() {
+        assertThatThrownBy(() -> queryFor(
+                        PagedResultProbeRepository.class, "findByEmail", String.class, Pageable.class, Sort.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("must not have a Sort or a Limit");
+    }
+
+    @Test
+    void execute_shouldReturnFoundForSingleValue() throws Exception {
+        final User user = new User("R", "r@test.com").withId(1L);
+        final FluentRepositoryQuery<User, Long> query =
+                queryFor(ReadProbeRepository.class, "findByEmail", String.class);
+        stubRows(query, "find", List.of(user));
+
+        assertThat(query.execute(new Object[] {"r@test.com"})).isEqualTo(new Found<>(user));
+    }
+
+    @Test
+    void execute_shouldReturnNotFoundForMissingSingleValue() throws Exception {
+        final FluentRepositoryQuery<User, Long> query =
+                queryFor(ReadProbeRepository.class, "findByEmail", String.class);
+        stubRows(query, "find", List.of());
+
+        assertThat(query.execute(new Object[] {"x"})).isEqualTo(new NotFound<>());
+    }
+
+    @Test
+    void execute_shouldReturnSuccessWithEmptyList() throws Exception {
+        final FluentRepositoryQuery<User, Long> query = queryFor(ReadProbeRepository.class, "findByName", String.class);
+        stubRows(query, "find", List.of());
+
+        assertThat(query.execute(new Object[] {"x"})).isEqualTo(new Success<>(List.of()));
+    }
+
+    @Test
+    void execute_shouldReturnDeletedCount() throws Exception {
+        final FluentRepositoryQuery<User, Long> query =
                 queryFor(WriteProbeRepository.class, "deleteByEmail", String.class);
-        FluentRepositoryQuery<User, Long> boolDelete =
+        stubDelete(query, 3);
+
+        assertThat(query.execute(new Object[] {"x"})).isEqualTo(new Success<>(3L));
+    }
+
+    @Test
+    void execute_shouldReturnWhetherSomethingWasDeleted() throws Exception {
+        final FluentRepositoryQuery<User, Long> query =
                 queryFor(WriteProbeRepository.class, "deleteByName", String.class);
+        stubDelete(query, 0);
 
-        Object longResult = invoke(longDelete, "adaptDeleteResultWriteFunctional", new Class<?>[] {int.class}, 3);
-        Object boolResult = invoke(boolDelete, "adaptDeleteResultWriteFunctional", new Class<?>[] {int.class}, 0);
+        assertThat(query.execute(new Object[] {"x"})).isEqualTo(new Success<>(false));
+    }
 
-        assertThat(longResult).isEqualTo(3L);
-        assertThat(boolResult).isEqualTo(false);
+    @Test
+    @SuppressWarnings("unchecked")
+    void execute_shouldReturnFailureOnDatabaseError() throws Exception {
+        final FluentRepositoryQuery<User, Long> query =
+                queryFor(ReadProbeRepository.class, "findByEmail", String.class);
+        final QueryExecutionResources<User> executionResources = mock(QueryExecutionResources.class);
+        org.mockito.Mockito.doThrow(new DataAccessResourceFailureException("boom"))
+                .when(executionResources)
+                .executeWithConnection(any(), any(), eq("find"));
+        stubMappedExecutableQuery(query, new ExecutableQuery.EntitySelectQuery<>(mock(SelectBuilder.class)));
+        setField(query, "executionResources", executionResources);
+
+        assertThat(query.execute(new Object[] {"x"})).isInstanceOf(Failure.class);
+    }
+
+    @Test
+    void execute_shouldReturnFailureForUnknownSortProperty() throws Exception {
+        final FluentRepositoryQuery<User, Long> query =
+                queryFor(ReadProbeRepository.class, "findByName", String.class, Sort.class);
+
+        assertThat(query.execute(new Object[] {"x", Sort.by("password")})).isInstanceOf(Failure.class);
     }
 
     @Test
@@ -314,171 +323,6 @@ class FluentRepositoryQueryTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void adaptReturnTypeReadFunctionalSupportsScalarAndCollectionPaths() throws Exception {
-        User user = new User("User", "user@test.com").withId(101L);
-        FluentRepositoryQuery<User, Long> countQuery =
-                queryFor(ReadProbeRepository.class, "countByActive", Boolean.class);
-        FluentRepositoryQuery<User, Long> entityQuery =
-                queryFor(ReadProbeRepository.class, "findByEmail", String.class);
-
-        Object countResult = invoke(
-                countQuery,
-                "adaptReturnTypeReadFunctional",
-                new Class<?>[] {Object.class, Object[].class},
-                12L,
-                new Object[0]);
-        Object entityResult = invoke(
-                entityQuery,
-                "adaptReturnTypeReadFunctional",
-                new Class<?>[] {Object.class, Object[].class},
-                List.of(user),
-                new Object[0]);
-
-        assertThat(countResult)
-                .isInstanceOf(Found.class)
-                .extracting(r -> ((Found<Long>) r).value())
-                .isEqualTo(12L);
-        assertThat(entityResult)
-                .isInstanceOf(Found.class)
-                .extracting(r -> ((Found<User>) r).value())
-                .isEqualTo(user);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void adaptReturnTypeWriteFunctionalSupportsLongAndBooleanOutputs() throws Exception {
-        FluentRepositoryQuery<User, Long> longDelete =
-                queryFor(WriteProbeRepository.class, "deleteByEmail", String.class);
-        FluentRepositoryQuery<User, Long> boolDelete =
-                queryFor(WriteProbeRepository.class, "deleteByName", String.class);
-
-        Object longResult = invoke(
-                longDelete,
-                "adaptReturnTypeWriteFunctional",
-                new Class<?>[] {Object.class, Object[].class},
-                2,
-                new Object[0]);
-        Object boolResult = invoke(
-                boolDelete,
-                "adaptReturnTypeWriteFunctional",
-                new Class<?>[] {Object.class, Object[].class},
-                0,
-                new Object[0]);
-
-        assertThat(longResult)
-                .isInstanceOf(Success.class)
-                .extracting(r -> ((Success<Long>) r).value())
-                .isEqualTo(2L);
-        assertThat(boolResult)
-                .isInstanceOf(Success.class)
-                .extracting(r -> ((Success<Boolean>) r).value())
-                .isEqualTo(false);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void adaptReturnTypeWriteFunctionalSupportsCollectionPageSliceAndStream() throws Exception {
-        FluentRepositoryQuery<User, Long> query = queryFor(WriteProbeRepository.class, "deleteByEmail", String.class);
-        QueryExecutionResources<User> executionResources = mock(QueryExecutionResources.class);
-        SelectBuilder selectBuilder = mock(SelectBuilder.class);
-        Pageable pageable = PageRequest.of(0, 2);
-        User user = new User("W", "w@test.com").withId(33L);
-
-        doReturn(9L).when(executionResources).executeWithConnection(any(), any(), eq("count"));
-        stubMappedExecutableQuery(query, new ExecutableQuery.CountQuery<>(selectBuilder));
-        setField(query, "executionResources", executionResources);
-
-        setField(query, "functionalInnerType", List.class);
-        Object listResult = invoke(
-                query,
-                "adaptReturnTypeWriteFunctional",
-                new Class<?>[] {Object.class, Object[].class},
-                List.of(user),
-                new Object[0]);
-
-        setField(query, "functionalInnerType", Stream.class);
-        Object streamResult = invoke(
-                query,
-                "adaptReturnTypeWriteFunctional",
-                new Class<?>[] {Object.class, Object[].class},
-                List.of(user),
-                new Object[0]);
-
-        setField(query, "functionalInnerType", Page.class);
-        Object pageResult = invoke(
-                query,
-                "adaptReturnTypeWriteFunctional",
-                new Class<?>[] {Object.class, Object[].class},
-                List.of(user),
-                new Object[] {"name", pageable});
-
-        setField(query, "functionalInnerType", Slice.class);
-        Object sliceResult = invoke(
-                query,
-                "adaptReturnTypeWriteFunctional",
-                new Class<?>[] {Object.class, Object[].class},
-                List.of(user),
-                new Object[] {"name", pageable});
-
-        assertThat(listResult)
-                .isInstanceOf(Success.class)
-                .extracting(r -> ((Success<List<User>>) r).value(), InstanceOfAssertFactories.LIST)
-                .hasSize(1);
-        assertThat(streamResult)
-                .isInstanceOf(Success.class)
-                .extracting(r -> ((Success<Stream<User>>) r).value())
-                .isInstanceOf(Stream.class);
-        assertThat(pageResult)
-                .isInstanceOf(Success.class)
-                .extracting(r -> ((Success<Page<User>>) r).value().getTotalElements())
-                .isEqualTo(9L);
-        assertThat(sliceResult)
-                .isInstanceOf(Success.class)
-                .extracting(r -> ((Success<Slice<User>>) r).value().getNumberOfElements())
-                .isEqualTo(1);
-    }
-
-    @Test
-    void adaptReturnTypeWriteFunctionalUnsupportedInnerTypeThrows() throws Exception {
-        FluentRepositoryQuery<User, Long> query = queryFor(WriteProbeRepository.class, "deleteByEmail", String.class);
-        setField(query, "functionalInnerType", String.class);
-
-        List<User> users = List.of(new User("W", "w@test.com"));
-        assertThatThrownBy(() -> invoke(
-                        query,
-                        "adaptReturnTypeWriteFunctional",
-                        new Class<?>[] {Object.class, Object[].class},
-                        users,
-                        new Object[0]))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Unsupported WriteResult inner type");
-    }
-
-    @Test
-    void adaptDeleteResultReadFunctionalSupportsLongIntegerBooleanAndRejectsUnsupported() throws Exception {
-        FluentRepositoryQuery<User, Long> query = queryFor(ReadProbeRepository.class, "countByActive", Boolean.class);
-
-        setField(query, "functionalInnerType", Long.class);
-        Object longResult = invoke(query, "adaptDeleteResultReadFunctional", new Class<?>[] {int.class}, 7);
-
-        setField(query, "functionalInnerType", Integer.class);
-        Object integerResult = invoke(query, "adaptDeleteResultReadFunctional", new Class<?>[] {int.class}, 5);
-
-        setField(query, "functionalInnerType", Boolean.class);
-        Object boolResult = invoke(query, "adaptDeleteResultReadFunctional", new Class<?>[] {int.class}, 0);
-
-        setField(query, "functionalInnerType", String.class);
-        assertThatThrownBy(() -> invoke(query, "adaptDeleteResultReadFunctional", new Class<?>[] {int.class}, 1))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Unsupported ReadResult inner type");
-
-        assertThat(longResult).isEqualTo(7L);
-        assertThat(integerResult).isEqualTo(5);
-        assertThat(boolResult).isEqualTo(false);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
     void adaptSelectResultSupportsPageAndSliceBranches() throws Exception {
         Pageable pageable = PageRequest.of(0, 2);
         User user = new User("P", "p@test.com").withId(44L);
@@ -514,56 +358,6 @@ class FluentRepositoryQueryTest {
                 .isInstanceOf(Slice.class)
                 .extracting(s -> ((Slice<?>) s).getNumberOfElements())
                 .isEqualTo(1);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void adaptSelectResultReadFunctionalSupportsPageSliceAndStreamBranches() throws Exception {
-        FluentRepositoryQuery<User, Long> query = queryFor(ReadProbeRepository.class, "findByEmail", String.class);
-        QueryExecutionResources<User> executionResources = mock(QueryExecutionResources.class);
-        Pageable pageable = PageRequest.of(0, 2);
-        User user = new User("R", "r@test.com").withId(55L);
-
-        doReturn(8L).when(executionResources).executeWithConnection(any(), any(), eq("count"));
-        stubMappedExecutableQuery(query, new ExecutableQuery.CountQuery<>(mock(SelectBuilder.class)));
-        setField(query, "executionResources", executionResources);
-
-        setField(query, "functionalInnerType", Page.class);
-        Object pageResult = invoke(
-                query,
-                "adaptSelectResultReadFunctional",
-                new Class<?>[] {List.class, Object[].class},
-                List.of(user),
-                new Object[] {"name", pageable});
-
-        setField(query, "functionalInnerType", Slice.class);
-        Object sliceResult = invoke(
-                query,
-                "adaptSelectResultReadFunctional",
-                new Class<?>[] {List.class, Object[].class},
-                List.of(user),
-                new Object[] {"name", pageable});
-
-        setField(query, "functionalInnerType", Stream.class);
-        Object streamResult = invoke(
-                query,
-                "adaptSelectResultReadFunctional",
-                new Class<?>[] {List.class, Object[].class},
-                List.of(user),
-                new Object[0]);
-
-        assertThat(pageResult)
-                .isInstanceOf(Found.class)
-                .extracting(r -> ((Found<Page<User>>) r).value().getTotalElements())
-                .isEqualTo(8L);
-        assertThat(sliceResult)
-                .isInstanceOf(Found.class)
-                .extracting(r -> ((Found<Slice<User>>) r).value().getNumberOfElements())
-                .isEqualTo(1);
-        assertThat(streamResult)
-                .isInstanceOf(Found.class)
-                .extracting(r -> ((Found<Stream<User>>) r).value())
-                .isInstanceOf(Stream.class);
     }
 
     @Test
@@ -608,94 +402,6 @@ class FluentRepositoryQueryTest {
         Object result = query.execute(new Object[] {"exec@test.com"});
 
         assertThat(result).isEqualTo(user);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void executeReadFunctionalOnEmptyListReturnsNotFound() throws Exception {
-        FluentRepositoryQuery<User, Long> query = queryFor(ReadProbeRepository.class, "findByEmail", String.class);
-        QueryExecutionResources<User> executionResources = mock(QueryExecutionResources.class);
-        SelectBuilder selectBuilder = mock(SelectBuilder.class);
-
-        doReturn(List.of()).when(executionResources).executeWithConnection(any(), any(), eq("find"));
-
-        stubMappedExecutableQuery(query, new ExecutableQuery.EntitySelectQuery<>(selectBuilder));
-        setField(query, "executionResources", executionResources);
-
-        Object result = query.execute(new Object[] {"missing@test.com"});
-
-        assertThat(result).isInstanceOf(NotFound.class);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void executeWriteFunctionalDeleteReturnsSuccess() throws Exception {
-        FluentRepositoryQuery<User, Long> query = queryFor(WriteProbeRepository.class, "deleteByEmail", String.class);
-        QueryExecutionResources<User> executionResources = mock(QueryExecutionResources.class);
-        DeleteBuilder deleteBuilder = mock(DeleteBuilder.class);
-
-        doReturn(3).when(executionResources).executeWithConnection(any(), any(), eq("delete"));
-
-        stubMappedExecutableQuery(query, new ExecutableQuery.DeleteQuery<>(deleteBuilder));
-        setField(query, "executionResources", executionResources);
-
-        Object result = query.execute(new Object[] {"delete@test.com"});
-
-        assertThat(result)
-                .isInstanceOf(Success.class)
-                .extracting(r -> ((Success<Long>) r).value())
-                .isEqualTo(3L);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void executeWriteFunctionalDataAccessExceptionReturnsError() throws Exception {
-        final FluentRepositoryQuery<User, Long> query =
-                queryFor(WriteProbeRepository.class, "deleteByEmail", String.class);
-        final QueryExecutionResources<User> executionResources = mock(QueryExecutionResources.class);
-        final DeleteBuilder deleteBuilder = mock(DeleteBuilder.class);
-        org.mockito.Mockito.doThrow(new DataAccessResourceFailureException("boom"))
-                .when(executionResources)
-                .executeWithConnection(any(), any(), eq("delete"));
-        stubMappedExecutableQuery(query, new ExecutableQuery.DeleteQuery<>(deleteBuilder));
-        setField(query, "executionResources", executionResources);
-
-        final Object result = query.execute(new Object[] {"x"});
-
-        assertThat(result).isInstanceOf(WriteResult.Error.class);
-    }
-
-    @Test
-    void executeReadFunctionalUnknownSortPropertyReturnsError() throws Exception {
-        final FluentRepositoryQuery<User, Long> query =
-                queryFor(ReadProbeRepository.class, "findByName", String.class, Sort.class);
-
-        final Object result = query.execute(new Object[] {"x", Sort.by("password")});
-
-        assertThat(result).isInstanceOf(Error.class);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void executeReadFunctionalDataAccessExceptionReturnsError() throws Exception {
-        FluentRepositoryQuery<User, Long> query = queryFor(ReadProbeRepository.class, "findByEmail", String.class);
-        QueryExecutionResources<User> executionResources = mock(QueryExecutionResources.class);
-        SelectBuilder selectBuilder = mock(SelectBuilder.class);
-
-        org.mockito.Mockito.doThrow(new DataAccessResourceFailureException("boom"))
-                .when(executionResources)
-                .executeWithConnection(any(), any(), eq("find"));
-
-        stubMappedExecutableQuery(query, new ExecutableQuery.EntitySelectQuery<>(selectBuilder));
-        setField(query, "executionResources", executionResources);
-
-        Object result = query.execute(new Object[] {"x"});
-
-        assertThat(result)
-                .isInstanceOf(Error.class)
-                .extracting(r -> ((Error<User>) r).message())
-                .asString()
-                .contains("findByEmail");
     }
 
     @Test
@@ -791,6 +497,22 @@ class FluentRepositoryQueryTest {
                 .isInstanceOf(Slice.class)
                 .extracting(s -> ((Slice<?>) s).getNumberOfElements())
                 .isEqualTo(1);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void stubRows(FluentRepositoryQuery<User, Long> query, String task, List<User> rows) throws Exception {
+        final QueryExecutionResources<User> executionResources = mock(QueryExecutionResources.class);
+        doReturn(rows).when(executionResources).executeWithConnection(any(), any(), eq(task));
+        stubMappedExecutableQuery(query, new ExecutableQuery.EntitySelectQuery<>(mock(SelectBuilder.class)));
+        setField(query, "executionResources", executionResources);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void stubDelete(FluentRepositoryQuery<User, Long> query, int affected) throws Exception {
+        final QueryExecutionResources<User> executionResources = mock(QueryExecutionResources.class);
+        doReturn(affected).when(executionResources).executeWithConnection(any(), any(), eq("delete"));
+        stubMappedExecutableQuery(query, new ExecutableQuery.DeleteQuery<>(mock(DeleteBuilder.class)));
+        setField(query, "executionResources", executionResources);
     }
 
     private FluentRepositoryQuery<User, Long> queryFor(

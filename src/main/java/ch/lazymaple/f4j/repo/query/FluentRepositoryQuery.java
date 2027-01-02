@@ -4,13 +4,17 @@ import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -23,13 +27,13 @@ import org.springframework.data.repository.query.QueryMethod;
 import org.springframework.data.repository.query.RepositoryQuery;
 import org.springframework.jdbc.support.SQLExceptionSubclassTranslator;
 
+import ch.lazymaple.f4j.repo.connection.FailureHandler;
 import ch.lazymaple.f4j.repo.connection.FluentConnectionProvider;
-import ch.lazymaple.f4j.repo.functional.ReadResult;
-import ch.lazymaple.f4j.repo.functional.ReadResult.Error;
-import ch.lazymaple.f4j.repo.functional.ReadResult.Found;
-import ch.lazymaple.f4j.repo.functional.ReadResult.NotFound;
-import ch.lazymaple.f4j.repo.functional.WriteResult;
-import ch.lazymaple.f4j.repo.functional.WriteResult.Success;
+import ch.lazymaple.f4j.repo.functional.Found;
+import ch.lazymaple.f4j.repo.functional.NotFound;
+import ch.lazymaple.f4j.repo.functional.OptionalResult;
+import ch.lazymaple.f4j.repo.functional.Result;
+import ch.lazymaple.f4j.repo.functional.Success;
 import ch.lazymaple.f4j.repo.mapping.FluentEntityInformation;
 import ch.lazymaple.f4j.repo.mapping.FluentEntityRowMapper;
 import ch.lazymaple.f4j.repo.mapping.PropertyMetadataProvider;
@@ -57,12 +61,10 @@ public class FluentRepositoryQuery<T, ID> implements RepositoryQuery {
     private final QueryDescriptorToDslMapper<T, ID> dslMapper;
     private final QueryExecutionResources<T> executionResources;
     private final PropertyMetadataProvider<T, ID> metadataProvider;
-    private final boolean readFunctionalMode;
-    private final boolean writeFunctionalMode;
-    private final Class<?> functionalInnerType;
+    private final BiFunction<Object, Object[], Object> returnAdapter;
+    private final Function<DataAccessException, Object> errorAdapter;
 
-    // Deprecated in Spring Data 4, still the one that Spring Boot 3.5 offers
-    @SuppressWarnings("deprecation")
+    @SuppressWarnings("this-escape")
     public FluentRepositoryQuery(
             Method method,
             RepositoryMetadata metadata,
@@ -70,7 +72,7 @@ public class FluentRepositoryQuery<T, ID> implements RepositoryQuery {
             FluentEntityInformation<T, ID> entityInformation,
             FluentConnectionProvider connectionProvider,
             DSL dsl) {
-        this.queryMethod = new QueryMethod(method, metadata, projectionFactory);
+        this.queryMethod = describe(method, metadata, projectionFactory);
         this.executionResources = new QueryExecutionResources<>(
                 connectionProvider,
                 new FluentEntityRowMapper<>(entityInformation),
@@ -83,103 +85,96 @@ public class FluentRepositoryQuery<T, ID> implements RepositoryQuery {
         // Build and cache the descriptor at construction time
         this.descriptor = PartTreeAdapter.adapt(method, metadata.getDomainType());
 
-        // Detect functional mode from return type
-        this.readFunctionalMode = ReadResult.class.isAssignableFrom(method.getReturnType());
-        this.writeFunctionalMode = WriteResult.class.isAssignableFrom(method.getReturnType());
-        this.functionalInnerType =
-                (readFunctionalMode || writeFunctionalMode) ? resolveFunctionalInnerType(method) : null;
-
-        if (readFunctionalMode || writeFunctionalMode) {
-            validateFunctionalReturnType(method);
-        }
-    }
-
-    private void validateFunctionalReturnType(Method method) {
-        QueryOperation operation = descriptor.operation();
-        if (readFunctionalMode) {
-            switch (operation) {
-                case FIND -> validateReadFindInnerType(method);
-                case COUNT -> validateReadCountInnerType(method);
-                case EXISTS -> validateReadExistsInnerType(method);
-                case DELETE ->
-                    throw new IllegalStateException(
-                            "ReadResult does not support delete-derived query methods: " + method.toGenericString());
+        // The return type decides how results and errors reach the caller
+        FailureHandler failureHandler = new FailureHandler(connectionProvider);
+        Class<?> returnType = method.getReturnType();
+        if (returnType == Result.class) {
+            Class<?> innerType = resolveInnerType(method);
+            validateResultType(method, innerType);
+            this.returnAdapter = (rawResult, args) -> new Success<>(adaptValue(rawResult, args, innerType));
+            this.errorAdapter = failureHandler::handle;
+        } else if (returnType == OptionalResult.class) {
+            validateOptionalResultType(method, resolveInnerType(method));
+            this.returnAdapter = (rawResult, args) -> adaptOptional(rawResult);
+            this.errorAdapter = failureHandler::handle;
+        } else {
+            if (Result.class.isAssignableFrom(returnType) || OptionalResult.class.isAssignableFrom(returnType)) {
+                throw new IllegalStateException(
+                        "Declare the return type as Result or OptionalResult: " + method.toGenericString());
             }
+            this.returnAdapter = this::adaptReturnType;
+            this.errorAdapter = error -> {
+                throw error;
+            };
         }
-        if (writeFunctionalMode) {
-            switch (operation) {
-                case DELETE -> validateWriteDeleteInnerType(method);
-                case FIND, COUNT, EXISTS ->
-                    throw new IllegalStateException(
-                            "WriteResult is supported only for delete-derived query methods. Found: "
-                                    + method.toGenericString());
+    }
+
+    private void validateResultType(Method method, Class<?> innerType) {
+        boolean supported = switch (descriptor.operation()) {
+            case FIND -> isSequenceType(innerType) || isPageType(innerType) && takes(method, Pageable.class);
+            case COUNT -> innerType == Long.class;
+            case EXISTS -> innerType == Boolean.class;
+            case DELETE -> innerType == Long.class || innerType == Integer.class || innerType == Boolean.class;
+        };
+        if (!supported) {
+            throw new IllegalStateException("Unsupported Result type in " + method.toGenericString()
+                    + ". A find-derived method returns Result<List<T>> or Result<Stream<T>>, Result<Page<T>> or"
+                    + " Result<Slice<T>> with a Pageable, or OptionalResult<T> for a single value; count returns Result<Long>,"
+                    + " exists Result<Boolean>, delete Result<Long>, Result<Integer> or Result<Boolean>.");
+        }
+    }
+
+    private void validateOptionalResultType(Method method, Class<?> innerType) {
+        if (descriptor.operation() != QueryOperation.FIND
+                || isSequenceType(innerType)
+                || isPageType(innerType)
+                || innerType == Optional.class) {
+            throw new IllegalStateException("OptionalResult is supported only for find-derived methods with a single"
+                    + " value, such as OptionalResult<User>: " + method.toGenericString());
+        }
+    }
+
+    private static boolean isPageType(Class<?> type) {
+        return type == Page.class || type == Slice.class;
+    }
+
+    private static boolean isSequenceType(Class<?> type) {
+        return type == List.class || type == Collection.class || type == Iterable.class || type == Stream.class;
+    }
+
+    // Deprecated in Spring Data 4, still the one that Spring Boot 3.5 offers
+    @SuppressWarnings("deprecation")
+    private static QueryMethod describe(Method method, RepositoryMetadata metadata, ProjectionFactory factory) {
+        Class<?> returnType = method.getReturnType();
+        if ((returnType != Result.class && returnType != OptionalResult.class) || !takes(method, Pageable.class)) {
+            return new QueryMethod(method, metadata, factory);
+        }
+        // Spring Data accepts a Pageable only with its own return types, so it is given a method that returns one of
+        // them. This leaves to us the check that it would make on the other parameters
+        if (takes(method, Sort.class) || takes(method, Limit.class)) {
+            throw new IllegalStateException(
+                    "A method with a Pageable parameter must not have a Sort or a Limit: " + method.toGenericString());
+        }
+        return new QueryMethod(PageableShape.class.getDeclaredMethods()[0], metadata, factory) {
+            @Override
+            public String getName() {
+                return method.getName();
             }
-        }
+        };
     }
 
-    private void validateReadFindInnerType(Method method) {
-        if (List.class.isAssignableFrom(functionalInnerType)
-                || Collection.class.isAssignableFrom(functionalInnerType)
-                || Iterable.class.isAssignableFrom(functionalInnerType)
-                || Stream.class.isAssignableFrom(functionalInnerType)
-                || Page.class.isAssignableFrom(functionalInnerType)
-                || Slice.class.isAssignableFrom(functionalInnerType)) {
-            return;
-        }
-        if (Optional.class.isAssignableFrom(functionalInnerType)) {
-            throw new IllegalStateException("ReadResult does not support Optional inner types. "
-                    + "Use ReadResult<T> for single-result queries: "
-                    + method.toGenericString());
-        }
+    private static boolean takes(Method method, Class<?> parameterType) {
+        return Arrays.stream(method.getParameterTypes()).anyMatch(parameterType::isAssignableFrom);
     }
 
-    private void validateWriteDeleteInnerType(Method method) {
-        if (Long.class.isAssignableFrom(functionalInnerType)
-                || Integer.class.isAssignableFrom(functionalInnerType)
-                || Boolean.class.isAssignableFrom(functionalInnerType)) {
-            return;
-        }
-        throw new IllegalStateException("Unsupported WriteResult inner type for delete-derived query: "
-                + functionalInnerType.getName()
-                + " in method "
-                + method.toGenericString()
-                + ". Supported inner types are java.lang.Long, java.lang.Integer and java.lang.Boolean.");
-    }
-
-    private void validateReadCountInnerType(Method method) {
-        if (Long.class.isAssignableFrom(functionalInnerType)) {
-            return;
-        }
-        throw new IllegalStateException("Unsupported ReadResult inner type for count-derived query: "
-                + functionalInnerType.getName()
-                + " in method "
-                + method.toGenericString()
-                + ". Supported inner type is java.lang.Long.");
-    }
-
-    private void validateReadExistsInnerType(Method method) {
-        if (Boolean.class.isAssignableFrom(functionalInnerType)) {
-            return;
-        }
-        throw new IllegalStateException("Unsupported ReadResult inner type for exists-derived query: "
-                + functionalInnerType.getName()
-                + " in method "
-                + method.toGenericString()
-                + ". Supported inner type is java.lang.Boolean.");
-    }
-
-    private static Class<?> resolveFunctionalInnerType(Method method) {
-        Type genericReturnType = method.getGenericReturnType();
-        if (genericReturnType instanceof ParameterizedType pt) {
-            Type[] typeArgs = pt.getActualTypeArguments();
-            if (typeArgs.length > 0) {
-                Type innerType = typeArgs[0];
-                if (innerType instanceof ParameterizedType innerPt) {
-                    return (Class<?>) innerPt.getRawType();
-                }
-                if (innerType instanceof Class<?> clazz) {
-                    return clazz;
-                }
+    private static Class<?> resolveInnerType(Method method) {
+        if (method.getGenericReturnType() instanceof ParameterizedType pt) {
+            Type innerType = pt.getActualTypeArguments()[0];
+            if (innerType instanceof ParameterizedType innerPt) {
+                return (Class<?>) innerPt.getRawType();
+            }
+            if (innerType instanceof Class<?> clazz) {
+                return clazz;
             }
         }
         return Object.class;
@@ -192,25 +187,9 @@ public class FluentRepositoryQuery<T, ID> implements RepositoryQuery {
             QueryRuntimeParams runtimeParams = queryRuntimeParams(args);
             ExecutableQuery<T> executable = dslMapper.map(descriptor, args, runtimeParams);
             Object rawResult = executable.execute(executionResources);
-            if (readFunctionalMode) {
-                return adaptReturnTypeReadFunctional(rawResult, args);
-            }
-            if (writeFunctionalMode) {
-                return adaptReturnTypeWriteFunctional(rawResult, args);
-            }
-            return adaptReturnType(rawResult, args);
+            return returnAdapter.apply(rawResult, args);
         } catch (DataAccessException e) {
-            if (readFunctionalMode) {
-                return new Error<>(
-                        "Read operation failed while executing derived query method '" + queryMethod.getName() + "'.",
-                        e);
-            }
-            if (writeFunctionalMode) {
-                return new WriteResult.Error<>(
-                        "Write operation failed while executing derived query method '" + queryMethod.getName() + "'.",
-                        e);
-            }
-            throw e;
+            return errorAdapter.apply(e);
         }
     }
 
@@ -268,100 +247,29 @@ public class FluentRepositoryQuery<T, ID> implements RepositoryQuery {
     // ---- Functional return-type adaptation ----
 
     @SuppressWarnings("unchecked")
-    private Object adaptReturnTypeReadFunctional(Object rawResult, Object[] args) {
-        if (rawResult instanceof Long || rawResult instanceof Boolean) {
-            return new Found<>(rawResult);
-        }
+    private Object adaptValue(Object rawResult, Object[] args, Class<?> innerType) {
         if (rawResult instanceof Integer affected) {
-            return new Found<>(adaptDeleteResultReadFunctional(affected));
+            if (innerType == Long.class) {
+                return (long) affected;
+            }
+            return innerType == Boolean.class ? (Object) (affected > 0) : affected;
         }
-        List<T> results = (List<T>) rawResult;
-        return adaptSelectResultReadFunctional(results, args);
+        if (rawResult instanceof List<?>) {
+            List<T> results = (List<T>) rawResult;
+            if (innerType == Page.class) {
+                return adaptAsPage(results, args);
+            }
+            if (innerType == Slice.class) {
+                return adaptAsSlice(results, args);
+            }
+            return innerType == Stream.class ? results.stream() : results;
+        }
+        return rawResult;
     }
 
-    private Object adaptDeleteResultReadFunctional(int affected) {
-        if (Long.class.isAssignableFrom(functionalInnerType)) {
-            return (long) affected;
-        }
-        if (Integer.class.isAssignableFrom(functionalInnerType)) {
-            return affected;
-        }
-        if (Boolean.class.isAssignableFrom(functionalInnerType)) {
-            return affected > 0;
-        }
-        throw new IllegalStateException("Unsupported ReadResult inner type for delete-derived query: "
-                + functionalInnerType.getName()
-                + " in method "
-                + queryMethod.getName()
-                + ". Supported inner types are java.lang.Long, java.lang.Integer and java.lang.Boolean.");
-    }
-
-    private Object adaptSelectResultReadFunctional(List<T> results, Object[] args) {
-        if (results.isEmpty()) {
-            return new NotFound<>();
-        }
-        if (Page.class.isAssignableFrom(functionalInnerType)) {
-            return new Found<>(adaptAsPage(results, args));
-        }
-        if (Slice.class.isAssignableFrom(functionalInnerType)) {
-            return new Found<>(adaptAsSlice(results, args));
-        }
-        if (List.class.isAssignableFrom(functionalInnerType)
-                || Collection.class.isAssignableFrom(functionalInnerType)
-                || Iterable.class.isAssignableFrom(functionalInnerType)) {
-            return new Found<>(results);
-        }
-        if (Stream.class.isAssignableFrom(functionalInnerType)) {
-            return new Found<>(results.stream());
-        }
-        return new Found<>(results.get(0));
-    }
-
-    @SuppressWarnings("unchecked")
-    private Object adaptReturnTypeWriteFunctional(Object rawResult, Object[] args) {
-        if (rawResult instanceof Long || rawResult instanceof Boolean) {
-            return new Success<>(rawResult);
-        }
-        if (rawResult instanceof Integer affected) {
-            return new Success<>(adaptDeleteResultWriteFunctional(affected));
-        }
-        List<T> results = (List<T>) rawResult;
-        if (Page.class.isAssignableFrom(functionalInnerType)) {
-            return new Success<>(adaptAsPage(results, args));
-        }
-        if (Slice.class.isAssignableFrom(functionalInnerType)) {
-            return new Success<>(adaptAsSlice(results, args));
-        }
-        if (List.class.isAssignableFrom(functionalInnerType)
-                || Collection.class.isAssignableFrom(functionalInnerType)
-                || Iterable.class.isAssignableFrom(functionalInnerType)) {
-            return new Success<>(results);
-        }
-        if (Stream.class.isAssignableFrom(functionalInnerType)) {
-            return new Success<>(results.stream());
-        }
-        throw new IllegalStateException("Unsupported WriteResult inner type for find-derived query: "
-                + functionalInnerType.getName()
-                + " in method "
-                + queryMethod.getName()
-                + ".");
-    }
-
-    private Object adaptDeleteResultWriteFunctional(int affected) {
-        if (Long.class.isAssignableFrom(functionalInnerType)) {
-            return (long) affected;
-        }
-        if (Integer.class.isAssignableFrom(functionalInnerType)) {
-            return affected;
-        }
-        if (Boolean.class.isAssignableFrom(functionalInnerType)) {
-            return affected > 0;
-        }
-        throw new IllegalStateException("Unsupported WriteResult inner type for delete-derived query: "
-                + functionalInnerType.getName()
-                + " in method "
-                + queryMethod.getName()
-                + ". Supported inner types are java.lang.Long, java.lang.Integer and java.lang.Boolean.");
+    private Object adaptOptional(Object rawResult) {
+        List<?> results = (List<?>) rawResult;
+        return results.isEmpty() ? new NotFound<>() : new Found<>(results.get(0));
     }
 
     private Page<T> adaptAsPage(List<T> content, Object[] args) {
@@ -451,5 +359,9 @@ public class FluentRepositoryQuery<T, ID> implements RepositoryQuery {
         } catch (IllegalArgumentException e) {
             throw new InvalidDataAccessApiUsageException(e.getMessage(), e);
         }
+    }
+
+    private interface PageableShape {
+        List<Object> query(Pageable pageable);
     }
 }

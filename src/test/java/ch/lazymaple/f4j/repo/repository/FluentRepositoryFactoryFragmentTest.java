@@ -15,6 +15,7 @@ import ch.lazymaple.f4j.repo.fragment.FluentRepositoryContextAware;
 import ch.lazymaple.f4j.repo.fragment.FluentRepositoryContextFactory;
 import ch.lazymaple.f4j.repo.functional.FunctionalCrudRepository;
 import ch.lazymaple.f4j.repo.functional.FunctionalPagingAndSortingRepository;
+import ch.lazymaple.f4j.repo.functional.OptionalResult;
 import ch.lazymaple.f4j.repo.testsupport.domain.User;
 import ch.lazymaple.f4j.sql.dsl.DSL;
 
@@ -154,6 +155,19 @@ class FluentRepositoryFactoryFragmentTest {
                 .isFalse();
     }
 
+    @Test
+    void detectsRepositoryThatDeclaresMethodsWithResults() {
+        assertThat(FluentRepositoryFactory.isFunctionalRepository(DeclaredResultRepository.class))
+                .isTrue();
+    }
+
+    @Test
+    void rejectsRepositoryThatDeclaresOnlySomeMethodsWithResults() {
+        assertThatThrownBy(() -> FluentRepositoryFactory.isFunctionalRepository(MixedDeclarationRepository.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("or none of them");
+    }
+
     // -- Test helpers --
 
     static class AwareFragment implements FluentRepositoryContextAware<User> {
@@ -188,4 +202,14 @@ class FluentRepositoryFactoryFragmentTest {
             extends FunctionalCrudRepository<User, Long>, FunctionalPagingAndSortingRepository<User, Long> {}
 
     interface NonFunctionalRepository extends org.springframework.data.repository.Repository<User, Long> {}
+
+    interface DeclaredResultRepository extends org.springframework.data.repository.Repository<User, Long> {
+        OptionalResult<User> findById(Long id);
+    }
+
+    interface MixedDeclarationRepository extends org.springframework.data.repository.Repository<User, Long> {
+        OptionalResult<User> findById(Long id);
+
+        java.util.List<User> findAll();
+    }
 }

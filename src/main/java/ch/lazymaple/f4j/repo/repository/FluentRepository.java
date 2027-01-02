@@ -90,6 +90,9 @@ public class FluentRepository<T, ID> implements CrudRepository<T, ID>, PagingAnd
 
     @Override
     public Page<T> findAll(Pageable pageable) {
+        if (pageable.isUnpaged()) {
+            return new PageImpl<>(core.findAllRaw(pageable.getSort(), null));
+        }
         long totalElements = count();
         if (totalElements == 0 || pageable.getOffset() >= totalElements) {
             return new PageImpl<>(List.of(), pageable, totalElements);

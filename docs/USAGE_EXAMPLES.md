@@ -789,76 +789,12 @@ With the default auto-configuration (`DSLRegistry.createWithServiceLoader()`), t
 
 ## 13. Split Functional API
 
-Functional repositories are split into read and write contracts, with Spring-style high-level interfaces.
+Functional repositories return a `Result` or an `OptionalResult` instead of throwing. Their interfaces, the methods of
+the results, failures and transactions are described in [FUNCTIONAL_REPOSITORY.md](FUNCTIONAL_REPOSITORY.md).
 
 ```java
-public interface UserRepository
-    extends FunctionalCrudRepository<User, Long>,
-        FunctionalPagingAndSortingRepository<User, Long> {
+OptionalResult<User> found = functionalUserRepository.findByEmail("alice@example.com");
 
-    ReadResult<User> findByEmail(String email);
-    ReadResult<List<User>> findByName(String name);
-    ReadResult<Long> countByActive(Boolean active);
-    ReadResult<Boolean> existsByEmail(String email);
-}
-```
-
-Read single-result example:
-
-```java
-ReadResult<User> result = functionalUserRepository.findByEmail("alice@example.com");
-
-result.fold(
-        user -> {
-            System.out.println("Found user " + user.getId());
-            return null;
-        },
-        () -> {
-            System.out.println("User not found");
-            return null;
-        },
-        error -> {
-            System.err.println("Read failed: " + error.message());
-            return null;
-        }
-);
-```
-
-Read multi-result example (`NotFound` is the empty case):
-
-```java
-ReadResult<List<User>> result = functionalUserRepository.findByName("Alice");
-
-result.fold(
-        users -> {
-            System.out.println("Found " + users.size() + " user(s)");
-            return null;
-        },
-        () -> {
-            System.out.println("No users found");
-            return null;
-        },
-        error -> {
-            System.err.println("Read failed: " + error.message());
-            return null;
-        }
-);
-```
-
-Write example:
-
-```java
-WriteResult<Boolean> deleted = functionalUserRepository.deleteById(42L);
-
-deleted.fold(
-        ok -> {
-            System.out.println("Deleted: " + ok);
-            return null;
-        },
-        error -> {
-            System.err.println("Delete failed: " + error.message());
-            return null;
-        }
-);
+String name = found.fold(user -> user.getName(), () -> "unknown", failure -> "unavailable");
 ```
 

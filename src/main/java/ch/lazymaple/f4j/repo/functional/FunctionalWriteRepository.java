@@ -8,17 +8,17 @@ import org.springframework.data.repository.Repository;
 @NoRepositoryBean
 public interface FunctionalWriteRepository<T, ID> extends Repository<T, ID> {
 
-    <S extends T> WriteResult<S> save(S entity);
+    <S extends T> Result<S> save(S entity);
 
-    <S extends T> WriteResult<List<S>> saveAll(Iterable<S> entities);
+    <S extends T> Result<List<S>> saveAll(Iterable<S> entities);
 
-    WriteResult<Boolean> deleteById(ID id);
+    Result<Boolean> deleteById(ID id);
 
-    WriteResult<Boolean> delete(T entity);
+    Result<Boolean> delete(T entity);
 
-    WriteResult<Long> deleteAllById(Iterable<? extends ID> ids);
+    Result<Long> deleteAllById(Iterable<? extends ID> ids);
 
-    WriteResult<Long> deleteAll(Iterable<? extends T> entities);
+    Result<Long> deleteAll(Iterable<? extends T> entities);
 
-    WriteResult<Long> deleteAll();
+    Result<Long> deleteAll();
 }
